@@ -37,23 +37,23 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/route"
+            android:id="@+id/viewMode"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="24dp"
             android:layout_marginBottom="6dp"
             android:background="@drawable/row_bg"
-            android:drawableStart="@drawable/ic_route"
+            android:drawableStart="@drawable/ic_grid"
             android:drawablePadding="10dp"
             android:drawableTint="@color/text_secondary"
             android:focusable="true"
-            android:text="Route"
             android:gravity="center_vertical"
             android:paddingStart="16dp"
             android:paddingTop="10dp"
             android:paddingEnd="18dp"
             android:paddingBottom="10dp"
             android:singleLine="true"
+            android:text="Grid"
             android:textColor="@color/text_primary"
             android:textSize="15sp" />
 
@@ -124,7 +124,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
-        android:text="Hold OK on a folder to add it to favorites  ·  Menu: sort  ·  Route (top): map of where the photos and videos were taken"
+        android:text="Hold OK on a folder to add it to favorites  ·  Menu: sort  ·  Grid / List (top): change display mode"
         android:textColor="@color/text_tertiary"
         android:textSize="13sp" />
 </LinearLayout>

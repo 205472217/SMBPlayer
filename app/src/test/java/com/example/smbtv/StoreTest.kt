@@ -65,6 +65,15 @@ class StoreTest {
     }
 
     @Test
+    fun viewModeDefaultsToListAndIsPersisted() {
+        assertEquals(ViewMode.LIST, store.viewMode())
+        store.saveViewMode(ViewMode.GRID)
+        assertEquals(ViewMode.GRID, store.viewMode())
+        store.saveViewMode(ViewMode.LIST)
+        assertEquals(ViewMode.LIST, store.viewMode())
+    }
+
+    @Test
     fun sortIsPersistedAndKeepsFoldersFirst() {
         assertEquals(Sort(), store.sort())
         store.saveSort(Sort(SortKey.CREATED, descending = true))

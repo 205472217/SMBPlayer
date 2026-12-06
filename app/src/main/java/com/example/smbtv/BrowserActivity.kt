@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,11 @@ class BrowserActivity : ComponentActivity() {
     private lateinit var empty: TextView
     private lateinit var list: RecyclerView
     private lateinit var sortButton: TextView
-    private val adapter = RowAdapter(onClick = ::onItemClick, onLongClick = ::toggleFavorite)
+    private lateinit var viewModeButton: TextView
+    private lateinit var thumbnails: ThumbnailLoader
+    private val listAdapter = RowAdapter(onClick = ::onItemClick, onLongClick = ::toggleFavorite)
+    private lateinit var gridAdapter: GridAdapter
+    private var viewMode = ViewMode.LIST
 
     /** Folder the browser was opened at (the share root, or a favorite). */
     private var root = ""
@@ -63,18 +68,23 @@ class BrowserActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         empty = findViewById(R.id.empty)
         list = findViewById(R.id.list)
-        list.layoutManager = LinearLayoutManager(this)
-        list.adapter = adapter
         sort = store.sort()
         sortButton = findViewById(R.id.sort)
         sortButton.setOnClickListener { showSortDialog() }
-        findViewById<View>(R.id.route).setOnClickListener {
-            startActivity(
-                Intent(this, MapActivity::class.java)
-                    .putExtra(MapActivity.EXTRA_SOURCE, source.id)
-                    .putExtra(MapActivity.EXTRA_PATH, path)
-            )
+        viewModeButton = findViewById(R.id.viewMode)
+        viewModeButton.setOnClickListener {
+            setViewMode(if (viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST)
         }
+
+        viewMode = store.viewMode()
+        thumbnails = ThumbnailLoader(source)
+        gridAdapter = GridAdapter(
+            onClick = ::onItemClick,
+            onLongClick = ::toggleFavorite,
+            loader = thumbnails,
+            scope = lifecycleScope,
+        )
+        applyLayoutManager(viewMode)
 
         // Back goes up one folder (keeping focus on the folder we came from); from the start folder it leaves.
         onBackPressedDispatcher.addCallback(this) {
@@ -101,7 +111,9 @@ class BrowserActivity : ComponentActivity() {
             runCatching { withContext(Dispatchers.IO) { Smb.list(source, dir) } }
                 .onSuccess { all ->
                     path = dir
-                    entries = all.filter { it.isDir || it.isMedia }.sortedWith(sort.comparator())
+                    entries = all
+                        .filter { (it.isDir || it.isMedia) && !it.isHiddenFolderImage() }
+                        .sortedWith(sort.comparator())
                     loaded = true
                     render()
                     list.focusRow(entries.indexOfFirst { it.name == focusName }.coerceAtLeast(0))
@@ -132,31 +144,95 @@ class BrowserActivity : ComponentActivity() {
             plural(photos, "photo").takeIf { photos > 0 },
         ).joinToString("  ·  ")
         sortButton.text = sort.label
+        updateViewModeButton()
         empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
 
         val favorites = store.favorites().filter { it.sourceId == source.id }.map { it.path }.toSet()
-        adapter.submit(entries.map { entry ->
+        val rows = ArrayList<Row>(entries.size)
+        val tiles = ArrayList<GridItem>(entries.size)
+        for (entry in entries) {
+            val full = join(path, entry.name)
             if (entry.isDir) {
-                val meta = if (join(path, entry.name) in favorites) "★ Favorite" else null
-                Row(entry.name, R.drawable.ic_folder, meta = meta, chevron = true)
+                val isFavorite = full in favorites
+                rows += Row(entry.name, R.drawable.ic_folder, meta = if (isFavorite) "★ Favorite" else null, chevron = true)
+                tiles += GridItem(
+                    path = full,
+                    title = entry.name,
+                    subtitle = if (isFavorite) "★ Favorite" else null,
+                    isDir = true,
+                    isVideo = false,
+                    isImage = false,
+                    size = entry.size,
+                    modified = entry.modified,
+                )
             } else {
-                val resumeMs = if (entry.isVideo) store.position(smbUri(source.id, join(path, entry.name)).toString()) else 0L
+                val resumeMs = if (entry.isVideo) store.position(smbUri(source.id, full).toString()) else 0L
                 // Show the date being sorted by, so the order is easy to follow.
                 val date = when (sort.key) {
                     SortKey.NAME -> null
                     SortKey.CREATED -> formatDate(entry.created)
                     SortKey.MODIFIED -> formatDate(entry.modified)
                 }
-                Row(
+                rows += Row(
                     title = entry.name.substringBeforeLast('.'),
                     icon = if (entry.isVideo) R.drawable.ic_movie else R.drawable.ic_photo,
                     subtitle = listOfNotNull(entry.name.substringAfterLast('.').uppercase(), formatSize(entry.size), date)
                         .joinToString("  ·  "),
                     meta = if (resumeMs > 0) "Resume ${formatClock(resumeMs)}" else null,
                 )
+                tiles += GridItem(
+                    path = full,
+                    title = entry.name.substringBeforeLast('.'),
+                    subtitle = listOfNotNull(entry.name.substringAfterLast('.').uppercase(), formatSize(entry.size))
+                        .joinToString("  ·  "),
+                    isDir = false,
+                    isVideo = entry.isVideo,
+                    isImage = entry.isImage,
+                    size = entry.size,
+                    modified = entry.modified,
+                )
             }
-        })
+        }
+        listAdapter.submit(rows)
+        gridAdapter.submit(tiles)
     }
+
+    private fun applyLayoutManager(mode: ViewMode) {
+        if (mode == ViewMode.GRID) {
+            list.layoutManager = GridLayoutManager(this, gridColumns())
+            list.adapter = gridAdapter
+        } else {
+            list.layoutManager = LinearLayoutManager(this)
+            list.adapter = listAdapter
+        }
+        updateViewModeButton()
+    }
+
+    private fun setViewMode(mode: ViewMode) {
+        if (mode == viewMode) return
+        val focused = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: 0
+        viewMode = mode
+        store.saveViewMode(mode)
+        applyLayoutManager(mode)
+        render()
+        list.focusRow(focused.coerceIn(0, (entries.size - 1).coerceAtLeast(0)))
+    }
+
+    private fun updateViewModeButton() {
+        val grid = viewMode == ViewMode.GRID
+        viewModeButton.text = if (grid) "List" else "Grid"
+        viewModeButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (grid) R.drawable.ic_list else R.drawable.ic_grid, 0, 0, 0,
+        )
+        viewModeButton.compoundDrawablesRelative.firstOrNull()?.setTint(getColor(R.color.text_secondary))
+    }
+
+    private fun gridColumns(): Int {
+        val available = resources.displayMetrics.widthPixels - dp(128)
+        return (available / dp(200)).coerceIn(3, 8)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun onItemClick(index: Int) {
         val entry = entries.getOrNull(index) ?: return

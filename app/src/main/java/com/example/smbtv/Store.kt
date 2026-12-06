@@ -31,6 +31,9 @@ enum class SortKey(val label: String) {
     MODIFIED("Date modified"),
 }
 
+/** How the browser lays out a folder: one row per entry, or a grid of thumbnails. */
+enum class ViewMode { LIST, GRID }
+
 /** How the browser orders a folder; folders always stay above files. */
 data class Sort(val key: SortKey = SortKey.NAME, val descending: Boolean = false) {
     val label: String get() = "${key.label} ${if (descending) "↓" else "↑"}"
@@ -154,6 +157,11 @@ class Store(context: Context) {
     fun saveSort(sort: Sort) =
         prefs.edit().putString(KEY_SORT_KEY, sort.key.name).putBoolean(KEY_SORT_DESC, sort.descending).apply()
 
+    fun viewMode(): ViewMode =
+        runCatching { ViewMode.valueOf(prefs.getString(KEY_VIEW_MODE, null)!!) }.getOrDefault(ViewMode.LIST)
+
+    fun saveViewMode(mode: ViewMode) = prefs.edit().putString(KEY_VIEW_MODE, mode.name).apply()
+
     /** Resume position in ms for a file URI, or 0. */
     fun position(uri: String): Long = prefs.getLong("pos:$uri", 0L)
 
@@ -169,6 +177,7 @@ class Store(context: Context) {
         const val KEY_FAVORITES = "favorites"
         const val KEY_SORT_KEY = "sort_key"
         const val KEY_SORT_DESC = "sort_desc"
+        const val KEY_VIEW_MODE = "view_mode"
     }
 }
 

@@ -44,4 +44,17 @@ class SmbEntryTest {
         val bytes = byteArrayOf(0x49, 0x49, ff, d8, ff, 0x00, ff, d8, 0x01, ff, d8, ff)
         assertEquals(listOf(2, 9), jpegStarts(bytes))
     }
+
+    @Test
+    fun hidesFolderCoverImagesWhateverTheirExtension() {
+        assertTrue(SmbEntry("folder.jpg", false, 1).isHiddenFolderImage())
+        assertTrue(SmbEntry("Folder.JPG", false, 1).isHiddenFolderImage())
+        assertTrue(SmbEntry("folder.png", false, 1).isHiddenFolderImage())
+        assertTrue(SmbEntry("folder.webp", false, 1).isHiddenFolderImage())
+        assertTrue(SmbEntry("folder.dng", false, 1).isHiddenFolderImage())
+
+        assertFalse(SmbEntry("folder", true, 0).isHiddenFolderImage())
+        assertFalse(SmbEntry("myfolder.jpg", false, 1).isHiddenFolderImage())
+        assertFalse(SmbEntry("folder.mp4", false, 1).isHiddenFolderImage())
+    }
 }

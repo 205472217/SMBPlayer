@@ -43,6 +43,13 @@ class SmbEntry(
 }
 
 /**
+ * A cover image used only to illustrate its folder (e.g. "folder.jpg"), so it is hidden from the
+ * browser in both list and grid mode. Any image extension counts; the name match is case-insensitive.
+ */
+fun SmbEntry.isHiddenFolderImage(): Boolean =
+    isImage && name.substringBeforeLast('.').equals("folder", ignoreCase = true)
+
+/**
  * Keeps one authenticated connection per share and reuses it for listing and reading.
  * Paths use "/" everywhere in the app and are converted to SMB's "\" here.
  */
@@ -108,6 +115,29 @@ object Smb {
             SMB2CreateDisposition.FILE_OPEN,
             null,
         )
+    }
+
+    /**
+     * Size of [path] in bytes, or null when it can't be opened (missing, no permission, …).
+     * Used to probe optional files such as a folder's cover image without throwing.
+     */
+    fun sizeOrNull(src: SmbSource, path: String): Long? = try {
+        val share = share(src, reconnect = false)
+        val file = share.openFile(
+            path.toSmbPath(),
+            setOf(AccessMask.GENERIC_READ),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            null,
+        )
+        try {
+            file.fileInformation.standardInformation.endOfFile
+        } finally {
+            runCatching { file.close() }
+        }
+    } catch (e: Exception) {
+        null
     }
 
     private fun String.toSmbPath() = replace('/', '\\')
