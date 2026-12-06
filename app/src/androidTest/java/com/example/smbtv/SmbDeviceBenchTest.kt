@@ -39,7 +39,7 @@ class SmbDeviceBenchTest {
 
         // The player's real path: SmbDataSource with 64 KB reads from ExoPlayer.
         run {
-            val ds = SmbDataSource.Factory { src }.createDataSource()
+            val ds = SmbDataSource.Factory({ src }).createDataSource()
             ds.open(DataSpec.Builder().setUri(smbUri(src.id, path!!)).setLength(limit).build())
             val buf = ByteArray(64 * 1024)
             var total = 0L

@@ -74,6 +74,36 @@ class StoreTest {
     }
 
     @Test
+    fun settingsHaveDefaultsAndArePersisted() {
+        assertEquals(ResumeMode.RESUME, store.resumeMode())
+        assertEquals(true, store.autoPlayNext())
+        assertEquals(10_000L, store.seekStepMs())
+        assertEquals(BufferProfile.STANDARD, store.bufferProfile())
+        assertFalse(store.folderCovers())
+
+        store.saveResumeMode(ResumeMode.ASK)
+        store.saveAutoPlayNext(false)
+        store.saveSeekStepMs(30_000L)
+        store.saveBufferProfile(BufferProfile.HIGH)
+        store.saveFolderCovers(true)
+
+        assertEquals(ResumeMode.ASK, store.resumeMode())
+        assertFalse(store.autoPlayNext())
+        assertEquals(30_000L, store.seekStepMs())
+        assertEquals(BufferProfile.HIGH, store.bufferProfile())
+        assertTrue(store.folderCovers())
+    }
+
+    @Test
+    fun nearZeroPositionClearsResumePoint() {
+        val uri = "smb://${a.id}/movie.mkv"
+        store.savePosition(uri, 8_000L)
+        assertEquals(8_000L, store.position(uri))
+        store.savePosition(uri, 0L)
+        assertEquals(0L, store.position(uri))
+    }
+
+    @Test
     fun sortIsPersistedAndKeepsFoldersFirst() {
         assertEquals(Sort(), store.sort())
         store.saveSort(Sort(SortKey.CREATED, descending = true))

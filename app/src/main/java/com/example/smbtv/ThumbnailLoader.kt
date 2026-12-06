@@ -26,7 +26,10 @@ import kotlinx.coroutines.withContext
  * every scroll. Folder covers ("folder.jpg" etc.) are probed lazily and cached with the folder's
  * modification time, so adding a cover later invalidates the old result.
  */
-class ThumbnailLoader(private val source: SmbSource) {
+class ThumbnailLoader(
+    private val source: SmbSource,
+    private val useFolderCovers: Boolean = false,
+) {
 
     private val cache = object : LruCache<String, Bitmap>(cacheBytes()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -43,7 +46,7 @@ class ThumbnailLoader(private val source: SmbSource) {
             semaphore.withPermit {
                 try {
                     when {
-                        item.isDir -> folderCover(item.path, targetPx)
+                        item.isDir -> if (useFolderCovers) folderCover(item.path, targetPx) else null
                         item.isVideo -> videoThumb(item.path, item.size, targetPx)
                         item.isImage -> imageThumb(item.path, item.size, targetPx)
                         else -> null
@@ -121,7 +124,7 @@ class ThumbnailLoader(private val source: SmbSource) {
 
     /** Reads a whole file through [SmbDataSource]'s parallel read-ahead. */
     private fun readAll(path: String): ByteArray? {
-        val data = SmbDataSource { if (it == source.id) source else null }
+        val data = SmbDataSource({ if (it == source.id) source else null })
         try {
             val length = data.open(DataSpec(smbUri(source.id, path)))
             val count = length.coerceIn(1L, MAX_IMAGE_BYTES).toInt()

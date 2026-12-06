@@ -23,9 +23,12 @@ import kotlin.math.min
  * server caps the size of a single read. To keep the pipe full, a refill
  * fetches [READ_AHEAD_BYTES] as [PARALLEL_READS] chunks issued concurrently.
  */
-class SmbDataSource(private val lookup: (String) -> SmbSource?) : BaseDataSource(/* isNetwork = */ true) {
+class SmbDataSource(
+    private val lookup: (String) -> SmbSource?,
+    private val profile: BufferProfile = BufferProfile.STANDARD,
+) : BaseDataSource(/* isNetwork = */ true) {
 
-    private val cache = ByteArray(READ_AHEAD_BYTES)
+    private val cache = ByteArray(profile.readAheadBytes)
     private var cacheStart = -1L
     private var cacheLen = 0
 
@@ -91,8 +94,9 @@ class SmbDataSource(private val lookup: (String) -> SmbSource?) : BaseDataSource
      * contiguous valid prefix (less than the window only at end of file).
      */
     private fun refill(f: SmbFile, start: Long): Int {
-        val chunk = READ_AHEAD_BYTES / PARALLEL_READS
-        val futures = (0 until PARALLEL_READS).map { i ->
+        val parallel = profile.parallelReads
+        val chunk = profile.readAheadBytes / parallel
+        val futures = (0 until parallel).map { i ->
             val at = i * chunk
             IO_POOL.submit(Callable { readFully(f, start + at, at, chunk) })
         }
@@ -132,16 +136,19 @@ class SmbDataSource(private val lookup: (String) -> SmbSource?) : BaseDataSource
         }
     }
 
-    class Factory(private val lookup: (String) -> SmbSource?) : DataSource.Factory {
-        override fun createDataSource(): DataSource = SmbDataSource(lookup)
+    class Factory(
+        private val lookup: (String) -> SmbSource?,
+        private val profile: BufferProfile = BufferProfile.STANDARD,
+    ) : DataSource.Factory {
+        override fun createDataSource(): DataSource = SmbDataSource(lookup, profile)
     }
 
     private companion object {
-        const val READ_AHEAD_BYTES = 2 * 1024 * 1024
-        const val PARALLEL_READS = 8
+        /** Sized for the widest profile so it is shared across all open files. */
+        const val MAX_PARALLEL_READS = 8
 
         /** Shared across all open files so concurrent playback doesn't spawn threads per file. */
-        val IO_POOL: ExecutorService = Executors.newFixedThreadPool(PARALLEL_READS) { r ->
+        val IO_POOL: ExecutorService = Executors.newFixedThreadPool(MAX_PARALLEL_READS) { r ->
             Thread(r, "smb-read").apply { isDaemon = true }
         }
     }

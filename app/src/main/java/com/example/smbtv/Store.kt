@@ -34,6 +34,32 @@ enum class SortKey(val label: String) {
 /** How the browser lays out a folder: one row per entry, or a grid of thumbnails. */
 enum class ViewMode { LIST, GRID }
 
+/** What the player does with a saved position when a video is opened. */
+enum class ResumeMode(val label: String) {
+    RESUME("Always resume"),
+    ASK("Ask each time"),
+    RESTART("Always start over"),
+}
+
+/**
+ * Network read-ahead and player buffering presets. [STANDARD] reproduces the app's original
+ * constants; [LOW] is gentler on low-memory boxes, [HIGH] buffers more for high-bitrate files.
+ */
+enum class BufferProfile(
+    val label: String,
+    val readAheadBytes: Int,
+    val parallelReads: Int,
+    val minBufferMs: Int,
+    val maxBufferMs: Int,
+    val bufferForPlaybackMs: Int,
+    val bufferForPlaybackAfterRebufferMs: Int,
+    val targetBufferBytes: Int,
+) {
+    LOW("Low", 1 * 1024 * 1024, 4, 10_000, 25_000, 1_000, 2_500, 24 * 1024 * 1024),
+    STANDARD("Standard", 2 * 1024 * 1024, 8, 15_000, 40_000, 1_000, 2_500, 48 * 1024 * 1024),
+    HIGH("High", 4 * 1024 * 1024, 8, 30_000, 90_000, 1_000, 2_500, 96 * 1024 * 1024),
+}
+
 /** How the browser orders a folder; folders always stay above files. */
 data class Sort(val key: SortKey = SortKey.NAME, val descending: Boolean = false) {
     val label: String get() = "${key.label} ${if (descending) "↓" else "↑"}"
@@ -162,6 +188,30 @@ class Store(context: Context) {
 
     fun saveViewMode(mode: ViewMode) = prefs.edit().putString(KEY_VIEW_MODE, mode.name).apply()
 
+    fun resumeMode(): ResumeMode =
+        runCatching { ResumeMode.valueOf(prefs.getString(KEY_RESUME_MODE, null)!!) }.getOrDefault(ResumeMode.RESUME)
+
+    fun saveResumeMode(mode: ResumeMode) = prefs.edit().putString(KEY_RESUME_MODE, mode.name).apply()
+
+    fun autoPlayNext(): Boolean = prefs.getBoolean(KEY_AUTO_PLAY_NEXT, true)
+
+    fun saveAutoPlayNext(value: Boolean) = prefs.edit().putBoolean(KEY_AUTO_PLAY_NEXT, value).apply()
+
+    /** Step in ms for a single Left/Right tap while the controls are hidden. */
+    fun seekStepMs(): Long = prefs.getLong(KEY_SEEK_STEP, 10_000L)
+
+    fun saveSeekStepMs(value: Long) = prefs.edit().putLong(KEY_SEEK_STEP, value).apply()
+
+    fun bufferProfile(): BufferProfile =
+        runCatching { BufferProfile.valueOf(prefs.getString(KEY_BUFFER_PROFILE, null)!!) }.getOrDefault(BufferProfile.STANDARD)
+
+    fun saveBufferProfile(profile: BufferProfile) = prefs.edit().putString(KEY_BUFFER_PROFILE, profile.name).apply()
+
+    /** Whether a folder's "folder.jpg" is used as its cover in the grid; folder images stay hidden either way. */
+    fun folderCovers(): Boolean = prefs.getBoolean(KEY_FOLDER_COVERS, false)
+
+    fun saveFolderCovers(value: Boolean) = prefs.edit().putBoolean(KEY_FOLDER_COVERS, value).apply()
+
     /** Resume position in ms for a file URI, or 0. */
     fun position(uri: String): Long = prefs.getLong("pos:$uri", 0L)
 
@@ -178,6 +228,11 @@ class Store(context: Context) {
         const val KEY_SORT_KEY = "sort_key"
         const val KEY_SORT_DESC = "sort_desc"
         const val KEY_VIEW_MODE = "view_mode"
+        const val KEY_RESUME_MODE = "resume_mode"
+        const val KEY_AUTO_PLAY_NEXT = "auto_play_next"
+        const val KEY_SEEK_STEP = "seek_step_ms"
+        const val KEY_BUFFER_PROFILE = "buffer_profile"
+        const val KEY_FOLDER_COVERS = "folder_covers"
     }
 }
 

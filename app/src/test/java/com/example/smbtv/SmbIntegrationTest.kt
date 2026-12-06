@@ -122,7 +122,7 @@ class SmbIntegrationTest {
 
     @Test
     fun openingUnknownSourceFailsWithIOException() {
-        val dataSource = SmbDataSource.Factory { null }.createDataSource()
+        val dataSource = SmbDataSource.Factory({ null }).createDataSource()
         try {
             dataSource.open(DataSpec(smbUri("no-such-source", "Movies/big.mkv")))
             fail("expected IOException")
@@ -148,7 +148,7 @@ class SmbIntegrationTest {
     }
 
     private fun readAll(spec: DataSpec): ByteArray {
-        val ds: DataSource = SmbDataSource.Factory { if (it == source.id) source else null }.createDataSource()
+        val ds: DataSource = SmbDataSource.Factory({ if (it == source.id) source else null }).createDataSource()
         ds.open(spec)
         val out = ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)

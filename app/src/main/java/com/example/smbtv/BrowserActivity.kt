@@ -35,12 +35,14 @@ class BrowserActivity : ComponentActivity() {
     private lateinit var loading: ProgressBar
     private lateinit var empty: TextView
     private lateinit var list: RecyclerView
+    private lateinit var settingsButton: TextView
     private lateinit var sortButton: TextView
     private lateinit var viewModeButton: TextView
     private lateinit var thumbnails: ThumbnailLoader
     private val listAdapter = RowAdapter(onClick = ::onItemClick, onLongClick = ::toggleFavorite)
     private lateinit var gridAdapter: GridAdapter
     private var viewMode = ViewMode.LIST
+    private var folderCovers = false
 
     /** Folder the browser was opened at (the share root, or a favorite). */
     private var root = ""
@@ -75,9 +77,14 @@ class BrowserActivity : ComponentActivity() {
         viewModeButton.setOnClickListener {
             setViewMode(if (viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST)
         }
+        settingsButton = findViewById(R.id.settings)
+        settingsButton.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
 
         viewMode = store.viewMode()
-        thumbnails = ThumbnailLoader(source)
+        folderCovers = store.folderCovers()
+        thumbnails = ThumbnailLoader(source, folderCovers)
         gridAdapter = GridAdapter(
             onClick = ::onItemClick,
             onLongClick = ::toggleFavorite,
@@ -97,6 +104,19 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Rebuild the thumbnail loader when the folder-cover preference changed in Settings.
+        val covers = store.folderCovers()
+        if (covers != folderCovers) {
+            folderCovers = covers
+            thumbnails = ThumbnailLoader(source, covers)
+            gridAdapter = GridAdapter(
+                onClick = ::onItemClick,
+                onLongClick = ::toggleFavorite,
+                loader = thumbnails,
+                scope = lifecycleScope,
+            )
+            if (viewMode == ViewMode.GRID) list.adapter = gridAdapter
+        }
         // Refresh resume markers after returning from the player, without hitting the network.
         if (loaded) {
             val focused = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: 0
@@ -148,6 +168,7 @@ class BrowserActivity : ComponentActivity() {
         empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
 
         val favorites = store.favorites().filter { it.sourceId == source.id }.map { it.path }.toSet()
+        val showResume = store.resumeMode() != ResumeMode.RESTART
         val rows = ArrayList<Row>(entries.size)
         val tiles = ArrayList<GridItem>(entries.size)
         for (entry in entries) {
@@ -166,7 +187,7 @@ class BrowserActivity : ComponentActivity() {
                     modified = entry.modified,
                 )
             } else {
-                val resumeMs = if (entry.isVideo) store.position(smbUri(source.id, full).toString()) else 0L
+                val resumeMs = if (entry.isVideo && showResume) store.position(smbUri(source.id, full).toString()) else 0L
                 // Show the date being sorted by, so the order is easy to follow.
                 val date = when (sort.key) {
                     SortKey.NAME -> null

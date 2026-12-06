@@ -138,12 +138,36 @@
                     android:src="@drawable/ic_skip_next" />
             </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/info_button"
-                style="@style/ControlButton"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_gravity="end|center_vertical"
-                android:contentDescription="Stats for nerds"
-                android:src="@drawable/ic_info" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/play_mode_button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
+                    android:background="@drawable/row_bg"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingTop="9dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="9dp"
+                    android:singleLine="true"
+                    android:text="Resume"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp" />
+
+                <ImageButton
+                    android:id="@+id/info_button"
+                    style="@style/ControlButton"
+                    android:contentDescription="Stats for nerds"
+                    android:src="@drawable/ic_info" />
+            </LinearLayout>
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>

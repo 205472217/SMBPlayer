@@ -2,6 +2,7 @@ package com.example.smbtv
 
 import android.animation.LayoutTransition
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -52,7 +53,6 @@ class PlayerActivity : Activity() {
         const val EXTRA_PATHS = "paths"
         const val EXTRA_INDEX = "index"
 
-        private const val TAP_SEEK_MS = 10_000L
         private const val SEEK_COMMIT_DELAY_MS = 450L
         private const val AUTOSAVE_MS = 10_000L
         private const val NO_SEEK = -1L
@@ -65,6 +65,20 @@ class PlayerActivity : Activity() {
     private lateinit var source: SmbSource
     private lateinit var paths: List<String>
     private lateinit var uris: List<Uri>
+
+    /** Settings snapshot for this playback session. */
+    private var bufferProfile = BufferProfile.STANDARD
+    private var autoPlayNext = true
+    private var seekStepMs = 10_000L
+
+    /** Whether this session resumes from saved positions, or always starts over. */
+    private var sessionResume = true
+
+    /** Set once the play-mode button is used, so "ask each time" stops prompting this session. */
+    private var userToggledMode = false
+
+    /** Item index already prompted for in [ResumeMode.ASK], to avoid asking twice. */
+    private var askedTarget = -1
 
     /** Position in [paths] of the item on screen; photos and videos share one playlist. */
     private var index = 0
@@ -88,6 +102,7 @@ class PlayerActivity : Activity() {
     private lateinit var playerView: PlayerView
     private lateinit var titleView: TextView
     private lateinit var subtitleView: TextView
+    private lateinit var playModeButton: TextView
     private lateinit var stats: StatsOverlay
     private lateinit var seekIndicator: View
     private lateinit var seekIcon: ImageView
@@ -132,6 +147,10 @@ class PlayerActivity : Activity() {
         setContentView(R.layout.activity_player)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store = Store(this)
+        bufferProfile = store.bufferProfile()
+        autoPlayNext = store.autoPlayNext()
+        seekStepMs = store.seekStepMs()
+        sessionResume = store.resumeMode() != ResumeMode.RESTART
 
         val sources = store.sources().associateBy { it.id }
         val sourceId = intent.getStringExtra(EXTRA_SOURCE).orEmpty()
@@ -153,16 +172,16 @@ class PlayerActivity : Activity() {
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
-                        /* minBufferMs = */ 15_000,
-                        /* maxBufferMs = */ 40_000,
-                        /* bufferForPlaybackMs = */ 1_000,
-                        /* bufferForPlaybackAfterRebufferMs = */ 2_500,
+                        bufferProfile.minBufferMs,
+                        bufferProfile.maxBufferMs,
+                        bufferProfile.bufferForPlaybackMs,
+                        bufferProfile.bufferForPlaybackAfterRebufferMs,
                     )
                     // Cap buffered bytes so a 2 GB box doesn't run out of heap on high-bitrate files.
-                    .setTargetBufferBytes(48 * 1024 * 1024)
+                    .setTargetBufferBytes(bufferProfile.targetBufferBytes)
                     .build()
             )
-            .setMediaSourceFactory(DefaultMediaSourceFactory(SmbDataSource.Factory { sources[it] }))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(SmbDataSource.Factory({ sources[it] }, bufferProfile)))
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
@@ -170,9 +189,9 @@ class PlayerActivity : Activity() {
         player.addListener(object : Player.Listener {
             // A finished video moves on to the next item, photo or video.
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && !isPhoto && index < paths.lastIndex) {
+                if (state == Player.STATE_ENDED && !isPhoto) {
                     savePosition()
-                    showItem(index + 1)
+                    if (autoPlayNext && index < paths.lastIndex) showItem(index + 1)
                 }
             }
 
@@ -198,6 +217,8 @@ class PlayerActivity : Activity() {
         playerView.findViewById<View>(R.id.info_button).setOnClickListener { stats.toggle() }
         playerView.findViewById<View>(R.id.prev_button).setOnClickListener { step(-1) }
         playerView.findViewById<View>(R.id.next_button).setOnClickListener { step(1) }
+        playModeButton = playerView.findViewById(R.id.play_mode_button)
+        playModeButton.setOnClickListener { togglePlayMode() }
 
         photoView = findViewById(R.id.photo)
         photoLoading = findViewById(R.id.photo_loading)
@@ -256,12 +277,71 @@ class PlayerActivity : Activity() {
             if (photoInfo.isShowing) photoInfo.hide()
             playerView.visibility = View.VISIBLE
             playerView.useController = true
-            player.setMediaItem(MediaItem.fromUri(uris[target]), store.position(uris[target].toString()))
-            player.prepare()
-            player.play()
+            prepareVideo(target)
         }
         updateTitle()
+        updatePlayModeButton()
         trimPhotoCache()
+    }
+
+    /** Reads the resume policy for [target] and either starts it or asks the user first. */
+    private fun prepareVideo(target: Int) {
+        val uri = uris[target].toString()
+        val saved = store.position(uri)
+        val mode = store.resumeMode()
+        if (mode == ResumeMode.ASK && !userToggledMode && saved > 0 && askedTarget != target) {
+            askedTarget = target
+            player.stop()
+            player.clearMediaItems()
+            AlertDialog.Builder(this)
+                .setTitle("Continue from ${formatClock(saved)}?")
+                .setPositiveButton("Resume") { _, _ ->
+                    sessionResume = true
+                    startVideo(target, saved)
+                }
+                .setNegativeButton("Start over") { _, _ ->
+                    sessionResume = false
+                    startVideo(target, 0L)
+                }
+                .setCancelable(false)
+                .show()
+            return
+        }
+        startVideo(target, if (sessionResume) saved else 0L)
+    }
+
+    private fun startVideo(target: Int, positionMs: Long) {
+        player.setMediaItem(MediaItem.fromUri(uris[target]), positionMs)
+        player.prepare()
+        player.play()
+        updatePlayModeButton()
+    }
+
+    /** Toggles this session between resuming and starting over, and applies it right away. */
+    private fun togglePlayMode() {
+        if (isPhoto) return
+        sessionResume = !sessionResume
+        userToggledMode = true
+        val uri = uris[index].toString()
+        val saved = store.position(uri)
+        if (sessionResume) {
+            if (saved > 5_000) {
+                player.seekTo(saved)
+                Toast.makeText(this, "Resuming from ${formatClock(saved)}", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "No saved position for this item", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            player.seekTo(0)
+            store.savePosition(uri, 0L)
+            Toast.makeText(this, "Restarted from the beginning", Toast.LENGTH_SHORT).show()
+        }
+        updatePlayModeButton()
+    }
+
+    private fun updatePlayModeButton() {
+        if (!::playModeButton.isInitialized) return
+        playModeButton.text = if (sessionResume) "Resume" else "Start over"
     }
 
     private fun showPhoto(target: Int) {
@@ -332,7 +412,7 @@ class PlayerActivity : Activity() {
      * several times slower), stopping between chunks once the photo is no longer wanted.
      */
     private suspend fun readPhoto(target: Int): ByteArray {
-        val data = SmbDataSource { if (it == source.id) source else null }
+        val data = SmbDataSource({ if (it == source.id) source else null }, bufferProfile)
         try {
             val length = data.open(DataSpec(uris[target]))
             val bytes = ByteArray(length.toInt())
@@ -521,7 +601,7 @@ class PlayerActivity : Activity() {
                 val step = if (event.repeatCount == 0) {
                     holdStart = event.eventTime
                     lastRepeat = event.eventTime
-                    TAP_SEEK_MS
+                    seekStepMs
                 } else {
                     val held = event.eventTime - holdStart
                     val dt = (event.eventTime - lastRepeat).coerceIn(1, 250)
