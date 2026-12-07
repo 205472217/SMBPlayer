@@ -70,12 +70,10 @@ class PlayerActivity : Activity() {
     private var bufferProfile = BufferProfile.STANDARD
     private var autoPlayNext = true
     private var seekStepMs = 10_000L
+    private var playbackSpeed = 1f
 
     /** Whether this session resumes from saved positions, or always starts over. */
     private var sessionResume = true
-
-    /** Set once the play-mode button is used, so "ask each time" stops prompting this session. */
-    private var userToggledMode = false
 
     /** Item index already prompted for in [ResumeMode.ASK], to avoid asking twice. */
     private var askedTarget = -1
@@ -102,7 +100,8 @@ class PlayerActivity : Activity() {
     private lateinit var playerView: PlayerView
     private lateinit var titleView: TextView
     private lateinit var subtitleView: TextView
-    private lateinit var playModeButton: TextView
+    private lateinit var seekStepButton: TextView
+    private lateinit var speedButton: TextView
     private lateinit var stats: StatsOverlay
     private lateinit var seekIndicator: View
     private lateinit var seekIcon: ImageView
@@ -185,6 +184,7 @@ class PlayerActivity : Activity() {
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
+        player.setPlaybackSpeed(playbackSpeed)
 
         player.addListener(object : Player.Listener {
             // A finished video moves on to the next item, photo or video.
@@ -210,15 +210,20 @@ class PlayerActivity : Activity() {
         }
         titleView = playerView.findViewById(R.id.player_title)
         subtitleView = playerView.findViewById(R.id.player_subtitle)
-        // D-pad left/right on the progress bar scrubs in 10 s steps.
-        playerView.findViewById<DefaultTimeBar>(R.id.exo_progress).setKeyTimeIncrement(10_000)
+        // D-pad left/right on the progress bar scrubs in the configured step.
+        playerView.findViewById<DefaultTimeBar>(R.id.exo_progress).setKeyTimeIncrement(seekStepMs)
 
         stats = StatsOverlay(this, findViewById(R.id.stats_panel), player)
-        playerView.findViewById<View>(R.id.info_button).setOnClickListener { stats.toggle() }
         playerView.findViewById<View>(R.id.prev_button).setOnClickListener { step(-1) }
         playerView.findViewById<View>(R.id.next_button).setOnClickListener { step(1) }
-        playModeButton = playerView.findViewById(R.id.play_mode_button)
-        playModeButton.setOnClickListener { togglePlayMode() }
+        // Rewind/forward use the configured step instead of Media3's fixed increments.
+        playerView.findViewById<View>(R.id.exo_rew).setOnClickListener { seekBy(-seekStepMs) }
+        playerView.findViewById<View>(R.id.exo_ffwd).setOnClickListener { seekBy(seekStepMs) }
+        seekStepButton = playerView.findViewById(R.id.seek_step_button)
+        seekStepButton.setOnClickListener { chooseSeekStep() }
+        speedButton = playerView.findViewById(R.id.speed_button)
+        speedButton.setOnClickListener { choosePlaybackSpeed() }
+        updateSettingsButtons()
 
         photoView = findViewById(R.id.photo)
         photoLoading = findViewById(R.id.photo_loading)
@@ -280,16 +285,19 @@ class PlayerActivity : Activity() {
             prepareVideo(target)
         }
         updateTitle()
-        updatePlayModeButton()
         trimPhotoCache()
     }
 
     /** Reads the resume policy for [target] and either starts it or asks the user first. */
     private fun prepareVideo(target: Int) {
+        // Speed is per-file: each newly opened video starts at normal speed.
+        playbackSpeed = 1f
+        player.setPlaybackSpeed(playbackSpeed)
+        updateSettingsButtons()
         val uri = uris[target].toString()
         val saved = store.position(uri)
         val mode = store.resumeMode()
-        if (mode == ResumeMode.ASK && !userToggledMode && saved > 0 && askedTarget != target) {
+        if (mode == ResumeMode.ASK && saved > 0 && askedTarget != target) {
             askedTarget = target
             player.stop()
             player.clearMediaItems()
@@ -314,34 +322,52 @@ class PlayerActivity : Activity() {
         player.setMediaItem(MediaItem.fromUri(uris[target]), positionMs)
         player.prepare()
         player.play()
-        updatePlayModeButton()
     }
 
-    /** Toggles this session between resuming and starting over, and applies it right away. */
-    private fun togglePlayMode() {
-        if (isPhoto) return
-        sessionResume = !sessionResume
-        userToggledMode = true
-        val uri = uris[index].toString()
-        val saved = store.position(uri)
-        if (sessionResume) {
-            if (saved > 5_000) {
-                player.seekTo(saved)
-                Toast.makeText(this, "Resuming from ${formatClock(saved)}", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "No saved position for this item", Toast.LENGTH_SHORT).show()
+    /** Lets the user pick the quick-seek / progress-bar step, applied to this session and saved. */
+    private fun chooseSeekStep() {
+        val steps = listOf(5_000L, 10_000L, 30_000L, 60_000L)
+        val labels = steps.map { "${it / 1000} seconds" }
+        AlertDialog.Builder(this)
+            .setTitle("Fast-forward step")
+            .setSingleChoiceItems(labels.toTypedArray(), steps.indexOf(seekStepMs).coerceAtLeast(0)) { dialog, which ->
+                dialog.dismiss()
+                seekStepMs = steps[which]
+                store.saveSeekStepMs(seekStepMs)
+                playerView.findViewById<DefaultTimeBar>(R.id.exo_progress).setKeyTimeIncrement(seekStepMs)
+                updateSettingsButtons()
             }
-        } else {
-            player.seekTo(0)
-            store.savePosition(uri, 0L)
-            Toast.makeText(this, "Restarted from the beginning", Toast.LENGTH_SHORT).show()
-        }
-        updatePlayModeButton()
+            .show()
     }
 
-    private fun updatePlayModeButton() {
-        if (!::playModeButton.isInitialized) return
-        playModeButton.text = if (sessionResume) "Resume" else "Start over"
+    /** Lets the user pick the playback rate, applied to this session and saved. */
+    private fun choosePlaybackSpeed() {
+        val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f, 3f)
+        val labels = speeds.map { formatSpeed(it) }
+        AlertDialog.Builder(this)
+            .setTitle("Playback speed")
+            .setSingleChoiceItems(labels.toTypedArray(), speeds.indexOf(playbackSpeed).coerceAtLeast(0)) { dialog, which ->
+                dialog.dismiss()
+                playbackSpeed = speeds[which]
+                player.setPlaybackSpeed(playbackSpeed)
+                updateSettingsButtons()
+            }
+            .show()
+    }
+
+    private fun formatSpeed(speed: Float): String =
+        if (speed == speed.toInt().toFloat()) "${speed.toInt()}.0×" else "${speed}×"
+
+    private fun updateSettingsButtons() {
+        if (!::seekStepButton.isInitialized) return
+        seekStepButton.text = "Seek ${seekStepMs / 1000} s"
+        speedButton.text = formatSpeed(playbackSpeed)
+    }
+
+    /** Jumps [deltaMs] from the current position, staying inside the item. */
+    private fun seekBy(deltaMs: Long) {
+        if (isPhoto) return
+        player.seekTo(clampPosition(player.currentPosition + deltaMs))
     }
 
     private fun showPhoto(target: Int) {

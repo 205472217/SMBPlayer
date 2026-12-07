@@ -19,9 +19,11 @@ Built for low-power TV boxes, e.g. Amlogic S905Y4 with 2 GB RAM.
 - Route: the time-ordered GPS track of every photo and video below a folder on a map
   (metadata-only parallel scan, cached on the device)
 - Remembers and shows resume positions
-- Quick seek with the controls hidden: tap Left/Right for ±10 s, hold to accelerate
+- Quick seek: tap Left/Right for the configured step (default ±10 s), hold to accelerate; the
+  rewind/forward buttons and progress bar use the same step, adjustable in the player
+- Adjustable playback speed from the player controls
 - Back closes overlays first, then the player
-- "Stats for nerds" panel (info button or the remote's INFO key): live network/buffer/fps graphs,
+- "Stats for nerds" panel (the remote's INFO key): live network/buffer/fps graphs,
   codec and profile, bitrate, color range, transfer, primaries, bit depth, HDR metadata, audio
   format, decoders, display mode and frame-rate match
 
