@@ -8,11 +8,38 @@
     android:paddingEnd="64dp"
     android:paddingBottom="28dp">
 
-    <TextView
-        style="@style/Text.Eyebrow"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/app_name" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/Text.Eyebrow"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/app_name" />
+
+        <TextView
+            android:id="@+id/settings"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/row_bg"
+            android:drawableStart="@drawable/ic_settings"
+            android:drawablePadding="10dp"
+            android:drawableTint="@color/text_secondary"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="10dp"
+            android:singleLine="true"
+            android:text="Settings"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+    </LinearLayout>
 
     <TextView
         style="@style/Text.Display"

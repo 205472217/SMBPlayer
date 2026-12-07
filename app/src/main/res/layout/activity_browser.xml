@@ -37,27 +37,6 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/settings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="24dp"
-            android:layout_marginBottom="6dp"
-            android:background="@drawable/row_bg"
-            android:drawableStart="@drawable/ic_settings"
-            android:drawablePadding="10dp"
-            android:drawableTint="@color/text_secondary"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="18dp"
-            android:paddingBottom="10dp"
-            android:singleLine="true"
-            android:text="Settings"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp" />
-
-        <TextView
             android:id="@+id/viewMode"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

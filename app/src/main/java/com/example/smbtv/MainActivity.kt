@@ -43,6 +43,9 @@ class MainActivity : ComponentActivity() {
         hint = findViewById(R.id.hint)
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
+        findViewById<View>(R.id.settings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
     }
 
     override fun onResume() {

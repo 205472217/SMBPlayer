@@ -42,7 +42,6 @@ class BrowserActivity : ComponentActivity() {
     private lateinit var loading: ProgressBar
     private lateinit var empty: TextView
     private lateinit var list: RecyclerView
-    private lateinit var settingsButton: TextView
     private lateinit var sortButton: TextView
     private lateinit var viewModeButton: TextView
     private lateinit var thumbnails: ThumbnailLoader
@@ -107,11 +106,6 @@ class BrowserActivity : ComponentActivity() {
         viewModeButton.setOnClickListener {
             setViewMode(if (viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST)
         }
-        settingsButton = findViewById(R.id.settings)
-        settingsButton.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-
         viewMode = store.viewMode()
         folderCovers = store.folderCovers()
         thumbnails = newThumbnails(folderCovers)
