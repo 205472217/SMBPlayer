@@ -189,15 +189,19 @@ class BrowserActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        // Leaving this screen: abort every in-flight SMB read now, before the next screen opens its
-        // own connection. This also happens when going to the player, so nothing competes with it.
-        Smb.closeAll()
+        // Leaving this screen: abort every in-flight listing, cover probe and thumbnail read now,
+        // before the next screen opens its own connection. This also happens when going to the
+        // player, so nothing competes with it.
+        stopBackgroundWork()
         super.onPause()
     }
 
-    override fun onStop() {
-        // Stop every background operation as soon as this screen is hidden: no cover prefetch or
-        // tile load may keep running while the browser is not visible.
+    /**
+     * Stops everything still working for the folder being left. Cancelling the coroutines only
+     * flags them; a blocking SMB read cannot be interrupted, so the session is closed too, which
+     * aborts those reads at the socket. The next folder opens a fresh session.
+     */
+    private fun stopBackgroundWork() {
         prefetchJob?.cancel()
         prefetchJob = null
         prefetchedTarget = null
@@ -205,7 +209,7 @@ class BrowserActivity : ComponentActivity() {
         loadJob = null
         loadToken++
         if (::gridAdapter.isInitialized) gridAdapter.cancelLoads()
-        super.onStop()
+        Smb.closeAll()
     }
 
     /**
@@ -213,12 +217,10 @@ class BrowserActivity : ComponentActivity() {
      * history only after the load succeeds, so a failed navigation never corrupts Back.
      */
     private fun load(dir: String, focusName: String? = null, push: DirSnapshot? = null) {
-        // A slow listing must not overwrite the folder the user has since navigated to. The SMB
-        // call itself can't be interrupted, but its result is ignored once a newer load starts.
-        val token = ++loadToken
-        loadJob?.cancel()
-        prefetchJob?.cancel()
-        prefetchedTarget = null
+        // Stop the folder being left before listing the next one. The SMB call itself can't be
+        // interrupted, but its result is ignored once a newer load starts.
+        stopBackgroundWork()
+        val token = loadToken
         loading.visibility = View.VISIBLE
         loadJob = lifecycleScope.launch {
             try {
@@ -254,11 +256,8 @@ class BrowserActivity : ComponentActivity() {
 
     /** Restores a cached parent folder with no network access, keeping the previous focus. */
     private fun restore(snapshot: DirSnapshot) {
-        // Drop any slower listing still running for a folder we're leaving.
-        loadToken++
-        loadJob?.cancel()
-        prefetchJob?.cancel()
-        prefetchedTarget = null
+        // Drop the listing/reads still running for the folder we're leaving.
+        stopBackgroundWork()
         loading.visibility = View.GONE
         path = snapshot.path
         // Re-sort in memory so the global sort setting still applies to the restored folder.
