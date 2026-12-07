@@ -3,6 +3,7 @@ package com.example.smbtv
 import android.animation.LayoutTransition
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -141,6 +142,10 @@ class PlayerActivity : Activity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
@@ -161,7 +166,7 @@ class PlayerActivity : Activity() {
             return
         }
         if (uris.isEmpty() || start !in uris.indices) {
-            Toast.makeText(this, "Nothing to play", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.nothing_to_play, Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -198,7 +203,11 @@ class PlayerActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 // Drop every open connection so a broken SMB read can't linger in the background.
                 if (error.errorCodeName.startsWith("ERROR_CODE_IO")) Smb.closeAll()
-                Toast.makeText(this@PlayerActivity, "Playback failed: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this@PlayerActivity,
+                    getString(R.string.playback_failed, error.errorCodeName),
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         })
 
@@ -247,7 +256,11 @@ class PlayerActivity : Activity() {
     private fun step(delta: Int) {
         val target = index + delta
         if (target !in paths.indices) {
-            Toast.makeText(this, if (delta > 0) "Last item in this folder" else "First item in this folder", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                if (delta > 0) R.string.last_item_in_folder else R.string.first_item_in_folder,
+                Toast.LENGTH_SHORT,
+            ).show()
             return
         }
         savePosition()
@@ -304,12 +317,12 @@ class PlayerActivity : Activity() {
             player.stop()
             player.clearMediaItems()
             AlertDialog.Builder(this)
-                .setTitle("Continue from ${formatClock(saved)}?")
-                .setPositiveButton("Resume") { _, _ ->
+                .setTitle(getString(R.string.continue_from, formatClock(saved)))
+                .setPositiveButton(R.string.resume) { _, _ ->
                     sessionResume = true
                     startVideo(target, saved)
                 }
-                .setNegativeButton("Start over") { _, _ ->
+                .setNegativeButton(R.string.start_over) { _, _ ->
                     sessionResume = false
                     startVideo(target, 0L)
                 }
@@ -329,9 +342,9 @@ class PlayerActivity : Activity() {
     /** Lets the user pick the quick-seek / progress-bar step, applied to this session and saved. */
     private fun chooseSeekStep() {
         val steps = listOf(5_000L, 10_000L, 30_000L, 60_000L)
-        val labels = steps.map { "${it / 1000} seconds" }
+        val labels = steps.map { getString(R.string.seconds_count, (it / 1000).toInt()) }
         AlertDialog.Builder(this)
-            .setTitle("Fast-forward step")
+            .setTitle(R.string.fast_forward_step)
             .setSingleChoiceItems(labels.toTypedArray(), steps.indexOf(seekStepMs).coerceAtLeast(0)) { dialog, which ->
                 dialog.dismiss()
                 seekStepMs = steps[which]
@@ -347,7 +360,7 @@ class PlayerActivity : Activity() {
         val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f, 3f)
         val labels = speeds.map { formatSpeed(it) }
         AlertDialog.Builder(this)
-            .setTitle("Playback speed")
+            .setTitle(R.string.playback_speed)
             .setSingleChoiceItems(labels.toTypedArray(), speeds.indexOf(playbackSpeed).coerceAtLeast(0)) { dialog, which ->
                 dialog.dismiss()
                 playbackSpeed = speeds[which]
@@ -362,7 +375,7 @@ class PlayerActivity : Activity() {
 
     private fun updateSettingsButtons() {
         if (!::seekStepButton.isInitialized) return
-        seekStepButton.text = "Seek ${seekStepMs / 1000} s"
+        seekStepButton.text = getString(R.string.seek_seconds, (seekStepMs / 1000).toInt())
         speedButton.text = formatSpeed(playbackSpeed)
     }
 
@@ -395,12 +408,12 @@ class PlayerActivity : Activity() {
         photoLoading.visibility = View.GONE
         currentPhoto = photo
         photoView.setImageBitmap(photo?.bitmap)
-        if (photo == null) Toast.makeText(this, "Could not open photo", Toast.LENGTH_SHORT).show()
+        if (photo == null) Toast.makeText(this, R.string.could_not_open_photo, Toast.LENGTH_SHORT).show()
         if (photoInfo.isShowing) bindPhotoInfo()
     }
 
     private fun bindPhotoInfo() =
-        photoInfo.bind(paths[index], "${index + 1} of ${paths.size}", currentPhoto?.details)
+        photoInfo.bind(paths[index], getString(R.string.item_of, index + 1, paths.size), currentPhoto?.details)
 
     private fun openMap(location: Pair<Double, Double>) {
         startActivity(
@@ -661,7 +674,11 @@ class PlayerActivity : Activity() {
         seekIcon.setImageResource(if (ahead) R.drawable.ic_forward else R.drawable.ic_rewind)
         val sign = if (delta < 0) "−" else "+"
         val abs = abs(delta)
-        seekDelta.text = if (abs < 60_000) "$sign${abs / 1000} s" else "$sign${formatClock(abs)}"
+        seekDelta.text = if (abs < 60_000) {
+            getString(R.string.seek_delta_seconds, sign, (abs / 1000).toInt())
+        } else {
+            "$sign${formatClock(abs)}"
+        }
         val duration = player.duration
         seekTime.text = if (duration == C.TIME_UNSET) formatClock(seekTarget) else "${formatClock(seekTarget)} / ${formatClock(duration)}"
         seekProgress.progress = if (duration > 0) (seekTarget * 1000 / duration).toInt() else 0
@@ -680,7 +697,7 @@ class PlayerActivity : Activity() {
         val title = path.substringAfterLast('/').substringBeforeLast('.')
         val subtitle = listOfNotNull(
             folder.takeIf { it.isNotEmpty() },
-            "${index + 1} of ${paths.size}".takeIf { paths.size > 1 },
+            getString(R.string.item_of, index + 1, paths.size).takeIf { paths.size > 1 },
         ).joinToString("  ·  ")
         titleView.text = title
         subtitleView.text = subtitle

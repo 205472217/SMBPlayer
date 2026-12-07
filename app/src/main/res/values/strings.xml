@@ -1,4 +1,250 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SMB Player</string>
+
+    <!-- Common -->
+    <string name="settings_title">Settings</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="open">Open</string>
+    <string name="rename">Rename</string>
+    <string name="move">Move</string>
+    <string name="remove">Remove</string>
+    <string name="unknown">Unknown</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="back_to_close">Back to close</string>
+
+    <!-- Home screen -->
+    <string name="library">Library</string>
+    <string name="favorites">Favorites</string>
+    <string name="network_shares">Network shares</string>
+    <string name="move_mode_hint">Up / Down to move  ·  OK or Back when done</string>
+    <string name="item_actions_hint">Hold OK (or press Menu) on an item to rename, edit, reorder or remove it</string>
+    <string name="moving">▲ ▼  Moving</string>
+    <string name="add_network_share">Add network share</string>
+    <string name="add_network_share_subtitle">SMB / Windows file sharing</string>
+    <string name="remove_from_favorites">Remove from favorites</string>
+    <string name="edit_connection">Edit connection</string>
+    <string name="remove_favorite_confirm">Remove %1$s from favorites?</string>
+    <string name="remove_source_confirm">Remove %1$s?</string>
+    <string name="remove_source_message">Its favorites are removed too.</string>
+    <string name="add_smb_share">Add SMB share</string>
+    <string name="edit_share_title">Edit %1$s</string>
+    <string name="field_name_hint">Name (e.g. Movies NAS)</string>
+    <string name="field_host_hint">Host / IP (e.g. 192.168.1.10)</string>
+    <string name="field_share_hint">Share name (e.g. Media)</string>
+    <string name="field_port_hint">Port</string>
+    <string name="field_domain_hint">Domain (optional)</string>
+    <string name="field_user_hint">Username (blank = guest)</string>
+    <string name="field_password_hint">Password</string>
+    <string name="host_and_share_required">Host and share are required</string>
+    <string name="rename_title">Rename</string>
+
+    <!-- Settings -->
+    <string name="settings_resume_playback">Resume playback</string>
+    <string name="settings_autoplay_next">Autoplay next item</string>
+    <string name="settings_seek_step">Seek step (Left / Right)</string>
+    <string name="settings_network_buffer">Network buffer</string>
+    <string name="settings_folder_covers">Folder covers</string>
+    <string name="settings_language">Language</string>
+    <string name="seconds_count">%1$d seconds</string>
+    <string name="folder_covers_on">On (use folder.jpg)</string>
+    <string name="folder_covers_off">Off (plain folder icon)</string>
+    <string name="buffer_option">%1$s  (%2$d MB × %3$d)</string>
+    <string name="language_english">English</string>
+    <string name="language_chinese">简体中文</string>
+    <string name="settings_hint">OK to change  ·  Back to return</string>
+
+    <!-- Resume modes -->
+    <string name="resume_always">Always resume</string>
+    <string name="resume_ask">Ask each time</string>
+    <string name="resume_restart">Always start over</string>
+
+    <!-- Buffer profiles -->
+    <string name="buffer_low">Low</string>
+    <string name="buffer_standard">Standard</string>
+    <string name="buffer_high">High</string>
+
+    <!-- Sort -->
+    <string name="sort_name">Name</string>
+    <string name="sort_created">Date created</string>
+    <string name="sort_modified">Date modified</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_direction_name_asc">A → Z</string>
+    <string name="sort_direction_name_desc">Z → A</string>
+    <string name="sort_direction_date_asc">oldest first</string>
+    <string name="sort_direction_date_desc">newest first</string>
+    <string name="sort_option">%1$s  (%2$s)</string>
+
+    <!-- Browser -->
+    <string name="could_not_open_folder">Could not open folder: %1$s</string>
+    <string name="favorite_marker">★ Favorite</string>
+    <string name="resume_marker">Resume %1$s</string>
+    <string name="grid">Grid</string>
+    <string name="list">List</string>
+    <string name="added_to_favorites">Added to favorites: %1$s</string>
+    <string name="removed_from_favorites">Removed from favorites: %1$s</string>
+    <string name="empty_folder">No videos or photos in this folder</string>
+    <string name="browser_hint">Hold OK on a folder to add it to favorites  ·  Menu: sort  ·  Grid / List (top): change display mode</string>
+    <plurals name="folder_count">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+
+    <!-- Player -->
+    <string name="nothing_to_play">Nothing to play</string>
+    <string name="playback_failed">Playback failed: %1$s</string>
+    <string name="last_item_in_folder">Last item in this folder</string>
+    <string name="first_item_in_folder">First item in this folder</string>
+    <string name="continue_from">Continue from %1$s?</string>
+    <string name="resume">Resume</string>
+    <string name="start_over">Start over</string>
+    <string name="fast_forward_step">Fast-forward step</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="seek_seconds">Seek %1$d s</string>
+    <string name="seek_default">Seek 10 s</string>
+    <string name="seek_delta_seconds">%1$s%2$d s</string>
+    <string name="could_not_open_photo">Could not open photo</string>
+    <string name="item_of">%1$d of %2$d</string>
+    <string name="photo_info">Photo info</string>
+    <string name="photo_scroll_hint">▲▼ Scroll  ·  Back to close</string>
+    <string name="photo_nav_hint">◀  Previous    ·    Next  ▶    ·    OK  Info</string>
+    <string name="previous_item">Previous item</string>
+    <string name="back_10_seconds">Back 10 seconds</string>
+    <string name="play_or_pause">Play or pause</string>
+    <string name="forward_30_seconds">Forward 30 seconds</string>
+    <string name="next_item">Next item</string>
+
+    <!-- Map -->
+    <string name="map_controls_hint">◀ ▲ ▼ ▶  Move   ·   OK  Zoom in   ·   ⏯ / Menu  Zoom out   ·   Back  Close</string>
+    <string name="map_credit">© OpenStreetMap contributors</string>
+    <string name="map_route">Route</string>
+    <string name="map_listing_files">Listing files…</string>
+    <string name="map_scanning">Scanning %1$d / %2$d files  ·  %3$d with GPS</string>
+    <string name="map_scan_failed">Could not scan: %1$s</string>
+    <string name="map_no_gps">No GPS data in these photos and videos</string>
+    <string name="map_km">%1$,.0f km</string>
+    <string name="map_photos">%1$d photos</string>
+    <string name="map_videos">%1$d videos</string>
+    <string name="map_scanned_in">scanned in %1$.1f s</string>
+
+    <!-- Stats overlay -->
+    <string name="stats_title">Stats for nerds</string>
+    <string name="stats_network">Network</string>
+    <string name="stats_buffer_ahead">Buffer ahead</string>
+    <string name="stats_frames_rendered">Frames rendered</string>
+    <string name="stats_video">Video</string>
+    <string name="stats_color">Color</string>
+    <string name="stats_audio">Audio</string>
+    <string name="stats_display">Display</string>
+    <string name="stats_codec">Codec</string>
+    <string name="stats_resolution">Resolution</string>
+    <string name="stats_bitrate">Bitrate</string>
+    <string name="stats_decoder">Decoder</string>
+    <string name="stats_dynamic_range">Dynamic range</string>
+    <string name="stats_transfer_primaries">Transfer / primaries</string>
+    <string name="stats_range_depth">Range / depth</string>
+    <string name="stats_hdr_metadata">HDR metadata</string>
+    <string name="stats_format">Format</string>
+    <string name="stats_audio_decoder">Audio decoder</string>
+    <string name="stats_output">Output</string>
+    <string name="stats_hdr_support">HDR support</string>
+    <string name="stats_not_signaled">Not signaled</string>
+    <string name="stats_range_limited">Limited (16–235)</string>
+    <string name="stats_range_full">Full (0–255)</string>
+    <string name="stats_unspecified">Unspecified</string>
+    <string name="stats_none">None</string>
+    <string name="stats_matches_content">matches content</string>
+    <string name="stats_judder">≠ %1$.3f fps (judder)</string>
+    <string name="stats_sdr_only">SDR only</string>
+    <string name="stats_unknown">Unknown</string>
+    <string name="stats_file_average">≈ %1$.1f Mbit/s (file average)</string>
+    <string name="stats_dropped">%1$.1f fps · %2$d dropped</string>
+    <string name="stats_peak"> (peak %1$.1f)</string>
+    <string name="stats_mono">Mono</string>
+    <string name="stats_stereo">Stereo</string>
+    <string name="stats_channels">%1$d ch</string>
+
+    <!-- Photo info -->
+    <string name="photo_section_file">File</string>
+    <string name="photo_section_image">Image</string>
+    <string name="photo_section_camera">Camera</string>
+    <string name="photo_section_exposure">Exposure</string>
+    <string name="photo_section_location">Location</string>
+    <string name="photo_section_loading">Loading</string>
+    <string name="photo_all_tags">All EXIF tags (%1$d)</string>
+    <string name="photo_name">Name</string>
+    <string name="photo_folder">Folder</string>
+    <string name="photo_position">Position</string>
+    <string name="photo_status">Status</string>
+    <string name="photo_size">Size</string>
+    <string name="photo_format">Format</string>
+    <string name="photo_resolution">Resolution</string>
+    <string name="photo_shown">Shown</string>
+    <string name="photo_on_screen">On screen</string>
+    <string name="photo_orientation">Orientation</string>
+    <string name="photo_color_space">Color space</string>
+    <string name="photo_camera">Camera</string>
+    <string name="photo_lens">Lens</string>
+    <string name="photo_taken">Taken</string>
+    <string name="photo_software">Software</string>
+    <string name="photo_artist">Artist</string>
+    <string name="photo_shutter">Shutter</string>
+    <string name="photo_aperture">Aperture</string>
+    <string name="photo_iso">ISO</string>
+    <string name="photo_focal_length">Focal length</string>
+    <string name="photo_exposure_bias">Exposure bias</string>
+    <string name="photo_program">Program</string>
+    <string name="photo_metering">Metering</string>
+    <string name="photo_flash">Flash</string>
+    <string name="photo_white_balance">White balance</string>
+    <string name="photo_place">Place</string>
+    <string name="photo_coordinates">Coordinates</string>
+    <string name="photo_map">Map</string>
+    <string name="photo_altitude">Altitude</string>
+    <string name="photo_gps_time">GPS time</string>
+    <string name="photo_read">Read</string>
+    <string name="photo_decode">Decode</string>
+    <string name="photo_loading">Loading…</string>
+    <string name="photo_locating">Locating…</string>
+    <string name="photo_unknown">Unknown</string>
+    <string name="photo_press_ok_map">Press OK to show on map</string>
+    <string name="photo_flash_fired">Fired</string>
+    <string name="photo_flash_off">Off</string>
+    <string name="photo_auto">Auto</string>
+    <string name="photo_manual">Manual</string>
+    <string name="photo_embedded_preview">Embedded JPEG preview %1$d × %2$d</string>
+    <string name="photo_mm_equiv">%1$.1f mm  (%2$d mm equiv.)</string>
+    <string name="photo_uncalibrated">Uncalibrated (Adobe RGB / P3)</string>
+    <string name="orient_normal">Normal</string>
+    <string name="orient_rotated_90">Rotated 90°</string>
+    <string name="orient_rotated_180">Rotated 180°</string>
+    <string name="orient_rotated_270">Rotated 270°</string>
+    <string name="orient_mirrored">Mirrored</string>
+    <string name="orient_flipped">Flipped</string>
+    <string name="orient_transposed">Transposed</string>
+    <string name="orient_transversed">Transversed</string>
+    <string name="program_manual">Manual</string>
+    <string name="program_auto">Program auto</string>
+    <string name="program_aperture">Aperture priority</string>
+    <string name="program_shutter">Shutter priority</string>
+    <string name="program_creative">Creative</string>
+    <string name="program_action">Action</string>
+    <string name="program_portrait">Portrait</string>
+    <string name="program_landscape">Landscape</string>
+    <string name="meter_average">Average</string>
+    <string name="meter_center">Center-weighted</string>
+    <string name="meter_spot">Spot</string>
+    <string name="meter_multi_spot">Multi-spot</string>
+    <string name="meter_pattern">Pattern / matrix</string>
+    <string name="meter_partial">Partial</string>
 </resources>

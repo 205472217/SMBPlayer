@@ -1,6 +1,7 @@
 package com.example.smbtv
 
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
@@ -35,8 +36,15 @@ class MainActivity : ComponentActivity() {
     /** The row being reordered with Up/Down, or null when not in move mode. */
     private var moving: Item? = null
 
+    private var language = ""
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        language = AppLocale.current(this)
         setContentView(R.layout.activity_main)
         store = Store(this)
         list = findViewById(R.id.sources)
@@ -50,6 +58,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (AppLocale.current(this) != language) {
+            recreate()
+            return
+        }
         // At the home screen nothing should still be reading over SMB; abort anything left over.
         Smb.closeAll()
         reload()
@@ -63,25 +75,25 @@ class MainActivity : ComponentActivity() {
 
         items = buildList {
             if (favorites.isNotEmpty()) {
-                add(Item.Header("Favorites"))
+                add(Item.Header(getString(R.string.favorites)))
                 addAll(favorites)
             }
-            add(Item.Header("Network shares"))
+            add(Item.Header(getString(R.string.network_shares)))
             sources.forEach { add(Item.Share(it)) }
             add(Item.Add)
         }
         adapter.submit(items.map(::rowFor))
 
         hint.text = if (moving != null) {
-            "Up / Down to move  ·  OK or Back when done"
+            getString(R.string.move_mode_hint)
         } else {
-            "Hold OK (or press Menu) on an item to rename, edit, reorder or remove it"
+            getString(R.string.item_actions_hint)
         }
         hint.visibility = if (sources.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun rowFor(item: Item): Row {
-        val meta = if (item == moving) "▲ ▼  Moving" else null
+        val meta = if (item == moving) getString(R.string.moving) else null
         return when (item) {
             is Item.Header -> Row(item.title, header = true)
             is Item.Fav -> Row(
@@ -98,7 +110,11 @@ class MainActivity : ComponentActivity() {
                 meta = meta,
                 chevron = meta == null,
             )
-            Item.Add -> Row("Add network share", R.drawable.ic_add, subtitle = "SMB / Windows file sharing")
+            Item.Add -> Row(
+                getString(R.string.add_network_share),
+                R.drawable.ic_add,
+                subtitle = getString(R.string.add_network_share_subtitle),
+            )
         }
     }
 
@@ -165,27 +181,31 @@ class MainActivity : ComponentActivity() {
         when (val item = items.getOrNull(index)) {
             is Item.Fav -> menu(
                 item.favorite.name,
-                "Open" to { open(item.source, item.favorite.path) },
-                "Rename" to {
+                getString(R.string.open) to { open(item.source, item.favorite.path) },
+                getString(R.string.rename) to {
                     showRenameDialog(item.favorite.name) { store.renameFavorite(item.favorite.id, it) }
                 },
-                "Move" to { startMoving(item) },
-                "Remove from favorites" to {
-                    confirm("Remove ${item.favorite.name} from favorites?", "Remove") {
+                getString(R.string.move) to { startMoving(item) },
+                getString(R.string.remove_from_favorites) to {
+                    confirm(getString(R.string.remove_favorite_confirm, item.favorite.name), getString(R.string.remove)) {
                         store.removeFavorite(item.favorite.id)
                     }
                 },
             )
             is Item.Share -> menu(
                 item.source.name,
-                "Open" to { open(item.source, "") },
-                "Rename" to {
+                getString(R.string.open) to { open(item.source, "") },
+                getString(R.string.rename) to {
                     showRenameDialog(item.source.name) { store.updateSource(item.source.copy(name = it)) }
                 },
-                "Edit connection" to { showShareDialog(item.source) },
-                "Move" to { startMoving(item) },
-                "Remove" to {
-                    confirm("Remove ${item.source.name}?", "Remove", "Its favorites are removed too.") {
+                getString(R.string.edit_connection) to { showShareDialog(item.source) },
+                getString(R.string.move) to { startMoving(item) },
+                getString(R.string.remove) to {
+                    confirm(
+                        getString(R.string.remove_source_confirm, item.source.name),
+                        getString(R.string.remove),
+                        getString(R.string.remove_source_message),
+                    ) {
                         store.removeSource(item.source.id)
                         Smb.closeAll()
                     }
@@ -210,7 +230,7 @@ class MainActivity : ComponentActivity() {
                 onConfirm()
                 reload()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -221,19 +241,19 @@ class MainActivity : ComponentActivity() {
             setSelection(current.length)
         }
         AlertDialog.Builder(this)
-            .setTitle("Rename")
+            .setTitle(R.string.rename_title)
             .setView(LinearLayout(this).apply {
                 setPadding(48, 24, 48, 0)
                 addView(input, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             })
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton(R.string.save) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) {
                     onRename(name)
                     reload()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -256,19 +276,22 @@ class MainActivity : ComponentActivity() {
             form.addView(this)
         }
 
-        val name = field("Name (e.g. Movies NAS)", existing?.name.orEmpty())
-        val host = field("Host / IP (e.g. 192.168.1.10)", existing?.host.orEmpty())
-        val share = field("Share name (e.g. Media)", existing?.share.orEmpty())
-        val port = field("Port", (existing?.port ?: 445).toString())
-        val domain = field("Domain (optional)", existing?.domain.orEmpty())
-        val user = field("Username (blank = guest)", existing?.user.orEmpty())
-        val pass = field("Password", existing?.password.orEmpty(), password = true)
+        val name = field(getString(R.string.field_name_hint), existing?.name.orEmpty())
+        val host = field(getString(R.string.field_host_hint), existing?.host.orEmpty())
+        val share = field(getString(R.string.field_share_hint), existing?.share.orEmpty())
+        val port = field(getString(R.string.field_port_hint), (existing?.port ?: 445).toString())
+        val domain = field(getString(R.string.field_domain_hint), existing?.domain.orEmpty())
+        val user = field(getString(R.string.field_user_hint), existing?.user.orEmpty())
+        val pass = field(getString(R.string.field_password_hint), existing?.password.orEmpty(), password = true)
 
         AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Add SMB share" else "Edit ${existing.name}")
+            .setTitle(
+                if (existing == null) getString(R.string.add_smb_share)
+                else getString(R.string.edit_share_title, existing.name)
+            )
             .setView(ScrollView(this).apply { addView(form) })
-            .setPositiveButton("Save", null)
-            .setNegativeButton("Cancel", null)
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(R.string.cancel, null)
             .create()
             .apply {
                 setOnShowListener {
@@ -276,7 +299,7 @@ class MainActivity : ComponentActivity() {
                         val h = host.text.toString().trim()
                         val s = share.text.toString().trim()
                         if (h.isEmpty() || s.isEmpty()) {
-                            Toast.makeText(this@MainActivity, "Host and share are required", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, R.string.host_and_share_required, Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
                         val source = SmbSource(

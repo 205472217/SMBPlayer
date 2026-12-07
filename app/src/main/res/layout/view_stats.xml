@@ -22,14 +22,14 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Stats for nerds"
+            android:text="@string/stats_title"
             android:textColor="#CCFFFFFF"
             android:textSize="11sp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Back to close"
+            android:text="@string/back_to_close"
             android:textColor="@color/text_tertiary"
             android:textSize="11sp" />
     </LinearLayout>
@@ -54,7 +54,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Network"
+                    android:text="@string/stats_network"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -83,7 +83,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Buffer ahead"
+                    android:text="@string/stats_buffer_ahead"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -112,7 +112,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Frames rendered"
+                    android:text="@string/stats_frames_rendered"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 

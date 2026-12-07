@@ -53,7 +53,7 @@
             android:paddingEnd="18dp"
             android:paddingBottom="10dp"
             android:singleLine="true"
-            android:text="Grid"
+            android:text="@string/grid"
             android:textColor="@color/text_primary"
             android:textSize="15sp" />
 
@@ -114,7 +114,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:text="No videos or photos in this folder"
+            android:text="@string/empty_folder"
             android:textSize="18sp"
             android:visibility="gone" />
     </FrameLayout>
@@ -124,7 +124,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
-        android:text="Hold OK on a folder to add it to favorites  ·  Menu: sort  ·  Grid / List (top): change display mode"
+        android:text="@string/browser_hint"
         android:textColor="@color/text_tertiary"
         android:textSize="13sp" />
 </LinearLayout>

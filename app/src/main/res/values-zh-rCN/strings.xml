@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SMB 播放器</string>
+
+    <!-- Common -->
+    <string name="settings_title">设置</string>
+    <string name="cancel">取消</string>
+    <string name="save">保存</string>
+    <string name="open">打开</string>
+    <string name="rename">重命名</string>
+    <string name="move">移动</string>
+    <string name="remove">移除</string>
+    <string name="unknown">未知</string>
+    <string name="on">开</string>
+    <string name="off">关</string>
+    <string name="back_to_close">按返回键关闭</string>
+
+    <!-- Home screen -->
+    <string name="library">媒体库</string>
+    <string name="favorites">收藏</string>
+    <string name="network_shares">网络共享</string>
+    <string name="move_mode_hint">上 / 下 移动  ·  按 OK 或返回键完成</string>
+    <string name="item_actions_hint">长按 OK（或按菜单键）可重命名、编辑、排序或移除项目</string>
+    <string name="moving">▲ ▼  移动中</string>
+    <string name="add_network_share">添加网络共享</string>
+    <string name="add_network_share_subtitle">SMB / Windows 文件共享</string>
+    <string name="remove_from_favorites">从收藏中移除</string>
+    <string name="edit_connection">编辑连接</string>
+    <string name="remove_favorite_confirm">从收藏中移除 %1$s？</string>
+    <string name="remove_source_confirm">移除 %1$s？</string>
+    <string name="remove_source_message">相关收藏也会一并移除。</string>
+    <string name="add_smb_share">添加 SMB 共享</string>
+    <string name="edit_share_title">编辑 %1$s</string>
+    <string name="field_name_hint">名称（例如：电影 NAS）</string>
+    <string name="field_host_hint">主机 / IP（例如：192.168.1.10）</string>
+    <string name="field_share_hint">共享名称（例如：Media）</string>
+    <string name="field_port_hint">端口</string>
+    <string name="field_domain_hint">域（可选）</string>
+    <string name="field_user_hint">用户名（留空为访客）</string>
+    <string name="field_password_hint">密码</string>
+    <string name="host_and_share_required">主机和共享名称不能为空</string>
+    <string name="rename_title">重命名</string>
+
+    <!-- Settings -->
+    <string name="settings_resume_playback">恢复播放</string>
+    <string name="settings_autoplay_next">自动播放下一项</string>
+    <string name="settings_seek_step">快进/快退步长（左 / 右）</string>
+    <string name="settings_network_buffer">网络缓冲</string>
+    <string name="settings_folder_covers">文件夹封面</string>
+    <string name="settings_language">语言</string>
+    <string name="seconds_count">%1$d 秒</string>
+    <string name="folder_covers_on">开（使用 folder.jpg）</string>
+    <string name="folder_covers_off">关（使用普通文件夹图标）</string>
+    <string name="buffer_option">%1$s（%2$d MB × %3$d）</string>
+    <string name="language_english">English</string>
+    <string name="language_chinese">简体中文</string>
+    <string name="settings_hint">按 OK 修改  ·  按返回键退出</string>
+
+    <!-- Resume modes -->
+    <string name="resume_always">总是恢复</string>
+    <string name="resume_ask">每次询问</string>
+    <string name="resume_restart">总是从头开始</string>
+
+    <!-- Buffer profiles -->
+    <string name="buffer_low">低</string>
+    <string name="buffer_standard">标准</string>
+    <string name="buffer_high">高</string>
+
+    <!-- Sort -->
+    <string name="sort_name">名称</string>
+    <string name="sort_created">创建日期</string>
+    <string name="sort_modified">修改日期</string>
+    <string name="sort_by">排序方式</string>
+    <string name="sort_direction_name_asc">A → Z</string>
+    <string name="sort_direction_name_desc">Z → A</string>
+    <string name="sort_direction_date_asc">最旧在前</string>
+    <string name="sort_direction_date_desc">最新在前</string>
+    <string name="sort_option">%1$s（%2$s）</string>
+
+    <!-- Browser -->
+    <string name="could_not_open_folder">无法打开文件夹：%1$s</string>
+    <string name="favorite_marker">★ 收藏</string>
+    <string name="resume_marker">续播 %1$s</string>
+    <string name="grid">网格</string>
+    <string name="list">列表</string>
+    <string name="added_to_favorites">已添加到收藏：%1$s</string>
+    <string name="removed_from_favorites">已从收藏中移除：%1$s</string>
+    <string name="empty_folder">此文件夹中没有视频或照片</string>
+    <string name="browser_hint">长按 OK 可将文件夹添加到收藏  ·  菜单键：排序  ·  网格 / 列表（顶部）：切换显示模式</string>
+    <plurals name="folder_count">
+        <item quantity="one">%1$d 个文件夹</item>
+        <item quantity="other">%1$d 个文件夹</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">%1$d 个视频</item>
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d 张照片</item>
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
+
+    <!-- Player -->
+    <string name="nothing_to_play">没有可播放的内容</string>
+    <string name="playback_failed">播放失败：%1$s</string>
+    <string name="last_item_in_folder">已经是此文件夹的最后一项</string>
+    <string name="first_item_in_folder">已经是此文件夹的第一项</string>
+    <string name="continue_from">从 %1$s 继续播放？</string>
+    <string name="resume">继续</string>
+    <string name="start_over">从头开始</string>
+    <string name="fast_forward_step">快进步长</string>
+    <string name="playback_speed">播放速度</string>
+    <string name="seek_seconds">快进 %1$d 秒</string>
+    <string name="seek_default">快进 10 秒</string>
+    <string name="seek_delta_seconds">%1$s%2$d 秒</string>
+    <string name="could_not_open_photo">无法打开照片</string>
+    <string name="item_of">%1$d / %2$d</string>
+    <string name="photo_info">照片信息</string>
+    <string name="photo_scroll_hint">▲▼ 滚动  ·  按返回键关闭</string>
+    <string name="photo_nav_hint">◀  上一张    ·    下一张  ▶    ·    OK  信息</string>
+    <string name="previous_item">上一项</string>
+    <string name="back_10_seconds">后退 10 秒</string>
+    <string name="play_or_pause">播放或暂停</string>
+    <string name="forward_30_seconds">前进 30 秒</string>
+    <string name="next_item">下一项</string>
+
+    <!-- Map -->
+    <string name="map_controls_hint">◀ ▲ ▼ ▶  移动   ·   OK  放大   ·   ⏯ / 菜单键  缩小   ·   返回键  关闭</string>
+    <string name="map_credit">© OpenStreetMap 贡献者</string>
+    <string name="map_route">路线</string>
+    <string name="map_listing_files">正在列出文件…</string>
+    <string name="map_scanning">正在扫描 %1$d / %2$d 个文件  ·  %3$d 个含 GPS</string>
+    <string name="map_scan_failed">无法扫描：%1$s</string>
+    <string name="map_no_gps">这些照片和视频中没有 GPS 数据</string>
+    <string name="map_km">%1$,.0f 公里</string>
+    <string name="map_photos">%1$d 张照片</string>
+    <string name="map_videos">%1$d 个视频</string>
+    <string name="map_scanned_in">扫描用时 %1$.1f 秒</string>
+
+    <!-- Stats overlay -->
+    <string name="stats_title">技术统计</string>
+    <string name="stats_network">网络</string>
+    <string name="stats_buffer_ahead">缓冲</string>
+    <string name="stats_frames_rendered">已渲染帧</string>
+    <string name="stats_video">视频</string>
+    <string name="stats_color">色彩</string>
+    <string name="stats_audio">音频</string>
+    <string name="stats_display">显示</string>
+    <string name="stats_codec">编码</string>
+    <string name="stats_resolution">分辨率</string>
+    <string name="stats_bitrate">码率</string>
+    <string name="stats_decoder">解码器</string>
+    <string name="stats_dynamic_range">动态范围</string>
+    <string name="stats_transfer_primaries">传输 / 色域</string>
+    <string name="stats_range_depth">范围 / 位深</string>
+    <string name="stats_hdr_metadata">HDR 元数据</string>
+    <string name="stats_format">格式</string>
+    <string name="stats_audio_decoder">音频解码器</string>
+    <string name="stats_output">输出</string>
+    <string name="stats_hdr_support">HDR 支持</string>
+    <string name="stats_not_signaled">未标明</string>
+    <string name="stats_range_limited">有限（16–235）</string>
+    <string name="stats_range_full">完整（0–255）</string>
+    <string name="stats_unspecified">未指定</string>
+    <string name="stats_none">无</string>
+    <string name="stats_matches_content">与内容匹配</string>
+    <string name="stats_judder">≠ %1$.3f fps（抖动）</string>
+    <string name="stats_sdr_only">仅 SDR</string>
+    <string name="stats_unknown">未知</string>
+    <string name="stats_file_average">≈ %1$.1f Mbit/s（文件平均）</string>
+    <string name="stats_dropped">%1$.1f fps · 丢帧 %2$d</string>
+    <string name="stats_peak">（峰值 %1$.1f）</string>
+    <string name="stats_mono">单声道</string>
+    <string name="stats_stereo">立体声</string>
+    <string name="stats_channels">%1$d 声道</string>
+
+    <!-- Photo info -->
+    <string name="photo_section_file">文件</string>
+    <string name="photo_section_image">图像</string>
+    <string name="photo_section_camera">相机</string>
+    <string name="photo_section_exposure">曝光</string>
+    <string name="photo_section_location">位置</string>
+    <string name="photo_section_loading">加载</string>
+    <string name="photo_all_tags">全部 EXIF 标签（%1$d）</string>
+    <string name="photo_name">名称</string>
+    <string name="photo_folder">文件夹</string>
+    <string name="photo_position">位置</string>
+    <string name="photo_status">状态</string>
+    <string name="photo_size">大小</string>
+    <string name="photo_format">格式</string>
+    <string name="photo_resolution">分辨率</string>
+    <string name="photo_shown">显示</string>
+    <string name="photo_on_screen">屏幕上</string>
+    <string name="photo_orientation">方向</string>
+    <string name="photo_color_space">色彩空间</string>
+    <string name="photo_camera">相机</string>
+    <string name="photo_lens">镜头</string>
+    <string name="photo_taken">拍摄时间</string>
+    <string name="photo_software">软件</string>
+    <string name="photo_artist">作者</string>
+    <string name="photo_shutter">快门</string>
+    <string name="photo_aperture">光圈</string>
+    <string name="photo_iso">ISO</string>
+    <string name="photo_focal_length">焦距</string>
+    <string name="photo_exposure_bias">曝光补偿</string>
+    <string name="photo_program">程序</string>
+    <string name="photo_metering">测光</string>
+    <string name="photo_flash">闪光灯</string>
+    <string name="photo_white_balance">白平衡</string>
+    <string name="photo_place">地点</string>
+    <string name="photo_coordinates">坐标</string>
+    <string name="photo_map">地图</string>
+    <string name="photo_altitude">海拔</string>
+    <string name="photo_gps_time">GPS 时间</string>
+    <string name="photo_read">读取</string>
+    <string name="photo_decode">解码</string>
+    <string name="photo_loading">加载中…</string>
+    <string name="photo_locating">定位中…</string>
+    <string name="photo_unknown">未知</string>
+    <string name="photo_press_ok_map">按 OK 在地图上显示</string>
+    <string name="photo_flash_fired">已闪光</string>
+    <string name="photo_flash_off">关闭</string>
+    <string name="photo_auto">自动</string>
+    <string name="photo_manual">手动</string>
+    <string name="photo_embedded_preview">内嵌 JPEG 预览 %1$d × %2$d</string>
+    <string name="photo_mm_equiv">%1$.1f mm（等效 %2$d mm）</string>
+    <string name="photo_uncalibrated">未校准（Adobe RGB / P3）</string>
+    <string name="orient_normal">正常</string>
+    <string name="orient_rotated_90">旋转 90°</string>
+    <string name="orient_rotated_180">旋转 180°</string>
+    <string name="orient_rotated_270">旋转 270°</string>
+    <string name="orient_mirrored">镜像</string>
+    <string name="orient_flipped">垂直翻转</string>
+    <string name="orient_transposed">转置</string>
+    <string name="orient_transversed">反转置</string>
+    <string name="program_manual">手动</string>
+    <string name="program_auto">程序自动</string>
+    <string name="program_aperture">光圈优先</string>
+    <string name="program_shutter">快门优先</string>
+    <string name="program_creative">创意</string>
+    <string name="program_action">运动</string>
+    <string name="program_portrait">人像</string>
+    <string name="program_landscape">风景</string>
+    <string name="meter_average">平均</string>
+    <string name="meter_center">中央重点</string>
+    <string name="meter_spot">点测光</string>
+    <string name="meter_multi_spot">多点</string>
+    <string name="meter_pattern">图案 / 矩阵</string>
+    <string name="meter_partial">局部</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.example.smbtv
 
+import android.content.Context
 import android.content.Intent
 import android.app.AlertDialog
 import android.os.Bundle
@@ -81,6 +82,10 @@ class BrowserActivity : ComponentActivity() {
         val focusIndex: Int,
         val focusName: String?,
     )
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -233,7 +238,7 @@ class BrowserActivity : ComponentActivity() {
                 throw e
             } catch (e: Exception) {
                 if (token != loadToken) return@launch
-                Toast.makeText(this@BrowserActivity, "Could not open folder: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@BrowserActivity, getString(R.string.could_not_open_folder, e.message), Toast.LENGTH_LONG).show()
                 // Nothing to show if the start folder itself is gone (e.g. a renamed favorite folder).
                 if (!loaded) finish()
             } finally {
@@ -316,11 +321,11 @@ class BrowserActivity : ComponentActivity() {
         val videos = entries.count { it.isVideo }
         val photos = entries.count { it.isImage }
         count.text = listOfNotNull(
-            plural(folders, "folder").takeIf { folders > 0 },
-            plural(videos, "video").takeIf { videos > 0 },
-            plural(photos, "photo").takeIf { photos > 0 },
+            resources.getQuantityString(R.plurals.folder_count, folders, folders).takeIf { folders > 0 },
+            resources.getQuantityString(R.plurals.video_count, videos, videos).takeIf { videos > 0 },
+            resources.getQuantityString(R.plurals.photo_count, photos, photos).takeIf { photos > 0 },
         ).joinToString("  ·  ")
-        sortButton.text = sort.label
+        sortButton.text = sort.label(this)
         updateViewModeButton()
         empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
 
@@ -332,11 +337,12 @@ class BrowserActivity : ComponentActivity() {
             val full = join(path, entry.name)
             if (entry.isDir) {
                 val isFavorite = full in favorites
-                rows += Row(entry.name, R.drawable.ic_folder, meta = if (isFavorite) "★ Favorite" else null, chevron = true)
+                val favoriteMarker = if (isFavorite) getString(R.string.favorite_marker) else null
+                rows += Row(entry.name, R.drawable.ic_folder, meta = favoriteMarker, chevron = true)
                 tiles += GridItem(
                     path = full,
                     title = entry.name,
-                    subtitle = if (isFavorite) "★ Favorite" else null,
+                    subtitle = favoriteMarker,
                     isDir = true,
                     isVideo = false,
                     isImage = false,
@@ -356,7 +362,7 @@ class BrowserActivity : ComponentActivity() {
                     icon = if (entry.isVideo) R.drawable.ic_movie else R.drawable.ic_photo,
                     subtitle = listOfNotNull(entry.name.substringAfterLast('.').uppercase(), formatSize(entry.size), date)
                         .joinToString("  ·  "),
-                    meta = if (resumeMs > 0) "Resume ${formatClock(resumeMs)}" else null,
+                    meta = if (resumeMs > 0) getString(R.string.resume_marker, formatClock(resumeMs)) else null,
                 )
                 tiles += GridItem(
                     path = full,
@@ -400,7 +406,7 @@ class BrowserActivity : ComponentActivity() {
 
     private fun updateViewModeButton() {
         val grid = viewMode == ViewMode.GRID
-        viewModeButton.text = if (grid) "List" else "Grid"
+        viewModeButton.text = getString(if (grid) R.string.list else R.string.grid)
         viewModeButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
             if (grid) R.drawable.ic_list else R.drawable.ic_grid, 0, 0, 0,
         )
@@ -446,13 +452,17 @@ class BrowserActivity : ComponentActivity() {
         val options = SortKey.entries.flatMap { key -> listOf(Sort(key, false), Sort(key, true)) }
         val labels = options.map { o ->
             val direction = when {
-                o.key == SortKey.NAME -> if (o.descending) "Z → A" else "A → Z"
-                else -> if (o.descending) "newest first" else "oldest first"
+                o.key == SortKey.NAME -> getString(
+                    if (o.descending) R.string.sort_direction_name_desc else R.string.sort_direction_name_asc
+                )
+                else -> getString(
+                    if (o.descending) R.string.sort_direction_date_desc else R.string.sort_direction_date_asc
+                )
             }
-            "${o.key.label}  ($direction)"
+            getString(R.string.sort_option, getString(o.key.labelRes), direction)
         }
         AlertDialog.Builder(this)
-            .setTitle("Sort by")
+            .setTitle(R.string.sort_by)
             .setSingleChoiceItems(labels.toTypedArray(), options.indexOf(sort)) { dialog, which ->
                 dialog.dismiss()
                 applySort(options[which])
@@ -480,13 +490,14 @@ class BrowserActivity : ComponentActivity() {
         } else {
             store.removeFavorite(existing.id)
         }
-        val verb = if (existing == null) "Added to" else "Removed from"
-        Toast.makeText(this, "$verb favorites: ${entry.name}", Toast.LENGTH_SHORT).show()
+        val message = getString(
+            if (existing == null) R.string.added_to_favorites else R.string.removed_from_favorites,
+            entry.name,
+        )
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         render()
         list.focusRow(index)
     }
 
     private fun join(dir: String, name: String) = if (dir.isEmpty()) name else "$dir/$name"
-
-    private fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 }

@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.annotation.StringRes
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -68,58 +69,87 @@ class PhotoInfoPanel(private val activity: Activity, private val panel: View, pr
         location = null
         val bound = ++generation
 
-        section("File")
-        row("Name", path.substringAfterLast('/'))
-        row("Folder", path.substringBeforeLast('/', "").ifEmpty { "/" })
-        row("Position", position)
+        section(R.string.photo_section_file)
+        row(R.string.photo_name, path.substringAfterLast('/'))
+        row(R.string.photo_folder, path.substringBeforeLast('/', "").ifEmpty { "/" })
+        row(R.string.photo_position, position)
         if (details == null) {
-            row("Status", "Loading…")
+            row(R.string.photo_status, str(R.string.photo_loading))
             return
         }
-        row("Size", formatSize(details.bytes))
-        row("Format", listOfNotNull(path.substringAfterLast('.').uppercase(), details.mimeType).joinToString("  ·  "))
+        row(R.string.photo_size, formatSize(details.bytes))
+        row(
+            R.string.photo_format,
+            listOfNotNull(path.substringAfterLast('.').uppercase(), details.mimeType).joinToString("  ·  "),
+        )
 
         val exif = details.exif
-        section("Image")
+        section(R.string.photo_section_image)
         val fullW = exif?.getAttributeInt(ExifInterface.TAG_PIXEL_X_DIMENSION, 0)?.takeIf { it > 0 }
             ?: exif?.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)?.takeIf { it > 0 && !details.embeddedPreview }
             ?: details.width
         val fullH = exif?.getAttributeInt(ExifInterface.TAG_PIXEL_Y_DIMENSION, 0)?.takeIf { it > 0 }
             ?: exif?.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0)?.takeIf { it > 0 && !details.embeddedPreview }
             ?: details.height
-        row("Resolution", "$fullW × $fullH  (%.1f MP)".format(fullW * fullH / 1e6))
-        if (details.embeddedPreview) row("Shown", "Embedded JPEG preview ${details.width} × ${details.height}")
-        row("On screen", "${details.displayWidth} × ${details.displayHeight}" + if (details.sample > 1) "  (1/${details.sample})" else "")
-        row("Orientation", orientationName(exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) ?: 0))
-        row("Color space", when (exif?.getAttributeInt(ExifInterface.TAG_COLOR_SPACE, 0)) {
+        row(R.string.photo_resolution, "$fullW × $fullH  (%.1f MP)".format(fullW * fullH / 1e6))
+        if (details.embeddedPreview) {
+            row(R.string.photo_shown, str(R.string.photo_embedded_preview, details.width, details.height))
+        }
+        row(
+            R.string.photo_on_screen,
+            "${details.displayWidth} × ${details.displayHeight}" + if (details.sample > 1) "  (1/${details.sample})" else "",
+        )
+        row(
+            R.string.photo_orientation,
+            orientationName(exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) ?: 0)?.let { str(it) },
+        )
+        row(R.string.photo_color_space, when (exif?.getAttributeInt(ExifInterface.TAG_COLOR_SPACE, 0)) {
             1 -> "sRGB"
-            65535 -> "Uncalibrated (Adobe RGB / P3)"
+            65535 -> str(R.string.photo_uncalibrated)
             else -> null
         })
 
         if (exif != null) {
-            section("Camera")
-            row("Camera", listOfNotNull(exif.text(ExifInterface.TAG_MAKE), exif.text(ExifInterface.TAG_MODEL)).distinct().joinToString(" ").ifEmpty { null })
-            row("Lens", listOfNotNull(exif.text(TAG_LENS_MAKE), exif.text(TAG_LENS_MODEL)).joinToString(" ").ifEmpty { null })
-            row("Taken", exifDate(exif.text(ExifInterface.TAG_DATETIME_ORIGINAL) ?: exif.text(ExifInterface.TAG_DATETIME), exif.text(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)))
-            row("Software", exif.text(ExifInterface.TAG_SOFTWARE))
-            row("Artist", exif.text(ExifInterface.TAG_ARTIST))
+            section(R.string.photo_section_camera)
+            row(
+                R.string.photo_camera,
+                listOfNotNull(exif.text(ExifInterface.TAG_MAKE), exif.text(ExifInterface.TAG_MODEL))
+                    .distinct().joinToString(" ").ifEmpty { null },
+            )
+            row(
+                R.string.photo_lens,
+                listOfNotNull(exif.text(TAG_LENS_MAKE), exif.text(TAG_LENS_MODEL)).joinToString(" ").ifEmpty { null },
+            )
+            row(
+                R.string.photo_taken,
+                exifDate(
+                    exif.text(ExifInterface.TAG_DATETIME_ORIGINAL) ?: exif.text(ExifInterface.TAG_DATETIME),
+                    exif.text(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
+                ),
+            )
+            row(R.string.photo_software, exif.text(ExifInterface.TAG_SOFTWARE))
+            row(R.string.photo_artist, exif.text(ExifInterface.TAG_ARTIST))
 
-            section("Exposure")
-            row("Shutter", exif.number(ExifInterface.TAG_EXPOSURE_TIME)?.takeIf { it > 0 }?.let(::shutter))
-            row("Aperture", exif.number(ExifInterface.TAG_F_NUMBER)?.takeIf { it > 0 }?.let { "f/%.1f".format(it) })
-            row("ISO", exif.text(TAG_PHOTOGRAPHIC_SENSITIVITY) ?: exif.text(ExifInterface.TAG_ISO_SPEED_RATINGS))
-            row("Focal length", exif.number(ExifInterface.TAG_FOCAL_LENGTH)?.takeIf { it > 0 }?.let { mm ->
+            section(R.string.photo_section_exposure)
+            row(R.string.photo_shutter, exif.number(ExifInterface.TAG_EXPOSURE_TIME)?.takeIf { it > 0 }?.let(::shutter))
+            row(R.string.photo_aperture, exif.number(ExifInterface.TAG_F_NUMBER)?.takeIf { it > 0 }?.let { "f/%.1f".format(it) })
+            row(R.string.photo_iso, exif.text(TAG_PHOTOGRAPHIC_SENSITIVITY) ?: exif.text(ExifInterface.TAG_ISO_SPEED_RATINGS))
+            row(R.string.photo_focal_length, exif.number(ExifInterface.TAG_FOCAL_LENGTH)?.takeIf { it > 0 }?.let { mm ->
                 val eq = exif.getAttributeInt(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)
-                "%.1f mm".format(mm) + if (eq > 0) "  ($eq mm equiv.)" else ""
+                if (eq > 0) str(R.string.photo_mm_equiv, mm, eq) else "%.1f mm".format(mm)
             })
-            row("Exposure bias", exif.number(ExifInterface.TAG_EXPOSURE_BIAS_VALUE)?.let { "%+.1f EV".format(it) })
-            row("Program", programName(exif.getAttributeInt(ExifInterface.TAG_EXPOSURE_PROGRAM, -1)))
-            row("Metering", meteringName(exif.getAttributeInt(ExifInterface.TAG_METERING_MODE, -1)))
-            row("Flash", exif.text(ExifInterface.TAG_FLASH)?.toIntOrNull()?.let { if (it and 1 == 1) "Fired" else "Off" })
-            row("White balance", when (exif.getAttributeInt(ExifInterface.TAG_WHITE_BALANCE, -1)) {
-                0 -> "Auto"
-                1 -> "Manual"
+            row(R.string.photo_exposure_bias, exif.number(ExifInterface.TAG_EXPOSURE_BIAS_VALUE)?.let { "%+.1f EV".format(it) })
+            row(R.string.photo_program, programName(exif.getAttributeInt(ExifInterface.TAG_EXPOSURE_PROGRAM, -1))?.let { str(it) })
+            row(R.string.photo_metering, meteringName(exif.getAttributeInt(ExifInterface.TAG_METERING_MODE, -1))?.let { str(it) })
+            row(
+                R.string.photo_flash,
+                exif.text(ExifInterface.TAG_FLASH)?.toIntOrNull()?.let {
+                    str(if (it and 1 == 1) R.string.photo_flash_fired else R.string.photo_flash_off)
+                },
+            )
+            row(R.string.photo_white_balance, when (exif.getAttributeInt(ExifInterface.TAG_WHITE_BALANCE, -1)) {
+                0 -> str(R.string.photo_auto)
+                1 -> str(R.string.photo_manual)
                 else -> null
             })
 
@@ -128,33 +158,50 @@ class PhotoInfoPanel(private val activity: Activity, private val panel: View, pr
                 val lat = latLong[0].toDouble()
                 val lon = latLong[1].toDouble()
                 location = lat to lon
-                section("Location")
-                val place = row("Place", "Locating…")
+                section(R.string.photo_section_location)
+                val place = row(R.string.photo_place, str(R.string.photo_locating))
                 scope.launch {
                     val name = Places.lookup(activity, lat, lon)
-                    if (bound == generation) place?.text = name ?: "Unknown"
+                    if (bound == generation) place?.text = name ?: str(R.string.photo_unknown)
                 }
-                row("Coordinates", "%.6f, %.6f".format(Locale.US, lat, lon))?.setTextColor(activity.getColor(R.color.accent))
-                row("Map", "Press OK to show on map")?.setTextColor(activity.getColor(R.color.accent))
-                exif.getAltitude(Double.NaN).takeIf { !it.isNaN() }?.let { row("Altitude", "%.0f m".format(it)) }
-                row("GPS time", listOfNotNull(exif.text(ExifInterface.TAG_GPS_DATESTAMP), exif.text(ExifInterface.TAG_GPS_TIMESTAMP)).joinToString(" ").ifEmpty { null })
+                row(R.string.photo_coordinates, "%.6f, %.6f".format(Locale.US, lat, lon))
+                    ?.setTextColor(activity.getColor(R.color.accent))
+                row(R.string.photo_map, str(R.string.photo_press_ok_map))
+                    ?.setTextColor(activity.getColor(R.color.accent))
+                exif.getAltitude(Double.NaN).takeIf { !it.isNaN() }?.let {
+                    row(R.string.photo_altitude, "%.0f m".format(it))
+                }
+                row(
+                    R.string.photo_gps_time,
+                    listOfNotNull(
+                        exif.text(ExifInterface.TAG_GPS_DATESTAMP),
+                        exif.text(ExifInterface.TAG_GPS_TIMESTAMP),
+                    ).joinToString(" ").ifEmpty { null },
+                )
             }
         }
 
-        section("Loading")
-        row("Read", "${details.readMs} ms" + if (details.readMs > 0) "  (%.1f MB/s)".format(details.bytes / 1e3 / details.readMs) else "")
-        row("Decode", "${details.decodeMs} ms")
+        section(R.string.photo_section_loading)
+        row(
+            R.string.photo_read,
+            "${details.readMs} ms" + if (details.readMs > 0) {
+                "  (%.1f MB/s)".format(details.bytes / 1e3 / details.readMs)
+            } else "",
+        )
+        row(R.string.photo_decode, "${details.decodeMs} ms")
 
         val all = exif?.let(::allTags).orEmpty()
         if (all.isNotEmpty()) {
-            section("All EXIF tags (${all.size})")
+            section(R.string.photo_all_tags, all.size)
             all.forEach { (tag, value) -> row(tag, value) }
         }
     }
 
-    private fun section(title: String) {
+    private fun str(@StringRes id: Int, vararg args: Any): String = activity.getString(id, *args)
+
+    private fun section(@StringRes title: Int, vararg args: Any) {
         table.addView(TextView(activity).apply {
-            text = title.uppercase()
+            text = activity.getString(title, *args).uppercase()
             letterSpacing = 0.18f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
@@ -162,6 +209,8 @@ class PhotoInfoPanel(private val activity: Activity, private val panel: View, pr
             setPadding(0, if (table.childCount == 0) 0 else dp(12), 0, dp(3))
         })
     }
+
+    private fun row(@StringRes label: Int, value: String?): TextView? = row(activity.getString(label), value)
 
     /** Adds a label/value row and returns its value view; rows without a value are skipped to keep the panel short. */
     private fun row(label: String, value: String?): TextView? {
@@ -226,37 +275,40 @@ class PhotoInfoPanel(private val activity: Activity, private val panel: View, pr
             return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(date) + (offset?.let { "  (UTC$it)" } ?: "")
         }
 
+        @StringRes
         fun orientationName(o: Int) = when (o) {
-            ExifInterface.ORIENTATION_NORMAL -> "Normal"
-            ExifInterface.ORIENTATION_ROTATE_90 -> "Rotated 90°"
-            ExifInterface.ORIENTATION_ROTATE_180 -> "Rotated 180°"
-            ExifInterface.ORIENTATION_ROTATE_270 -> "Rotated 270°"
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> "Mirrored"
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> "Flipped"
-            ExifInterface.ORIENTATION_TRANSPOSE -> "Transposed"
-            ExifInterface.ORIENTATION_TRANSVERSE -> "Transversed"
+            ExifInterface.ORIENTATION_NORMAL -> R.string.orient_normal
+            ExifInterface.ORIENTATION_ROTATE_90 -> R.string.orient_rotated_90
+            ExifInterface.ORIENTATION_ROTATE_180 -> R.string.orient_rotated_180
+            ExifInterface.ORIENTATION_ROTATE_270 -> R.string.orient_rotated_270
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> R.string.orient_mirrored
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> R.string.orient_flipped
+            ExifInterface.ORIENTATION_TRANSPOSE -> R.string.orient_transposed
+            ExifInterface.ORIENTATION_TRANSVERSE -> R.string.orient_transversed
             else -> null
         }
 
+        @StringRes
         fun programName(p: Int) = when (p) {
-            1 -> "Manual"
-            2 -> "Program auto"
-            3 -> "Aperture priority"
-            4 -> "Shutter priority"
-            5 -> "Creative"
-            6 -> "Action"
-            7 -> "Portrait"
-            8 -> "Landscape"
+            1 -> R.string.program_manual
+            2 -> R.string.program_auto
+            3 -> R.string.program_aperture
+            4 -> R.string.program_shutter
+            5 -> R.string.program_creative
+            6 -> R.string.program_action
+            7 -> R.string.program_portrait
+            8 -> R.string.program_landscape
             else -> null
         }
 
+        @StringRes
         fun meteringName(m: Int) = when (m) {
-            1 -> "Average"
-            2 -> "Center-weighted"
-            3 -> "Spot"
-            4 -> "Multi-spot"
-            5 -> "Pattern / matrix"
-            6 -> "Partial"
+            1 -> R.string.meter_average
+            2 -> R.string.meter_center
+            3 -> R.string.meter_spot
+            4 -> R.string.meter_multi_spot
+            5 -> R.string.meter_pattern
+            6 -> R.string.meter_partial
             else -> null
         }
     }

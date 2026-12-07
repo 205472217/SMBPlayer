@@ -74,7 +74,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="◀  Previous    ·    Next  ▶    ·    OK  Info"
+            android:text="@string/photo_nav_hint"
             android:textColor="#99FFFFFF"
             android:textSize="15sp" />
     </LinearLayout>
@@ -106,14 +106,14 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Photo info"
+                android:text="@string/photo_info"
                 android:textColor="#CCFFFFFF"
                 android:textSize="11sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="▲▼ Scroll  ·  Back to close"
+                android:text="@string/photo_scroll_hint"
                 android:textColor="@color/text_tertiary"
                 android:textSize="11sp" />
         </LinearLayout>

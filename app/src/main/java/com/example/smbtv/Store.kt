@@ -2,6 +2,7 @@ package com.example.smbtv
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -25,20 +26,22 @@ data class Favorite(
     val name: String,
 )
 
-enum class SortKey(val label: String) {
-    NAME("Name"),
-    CREATED("Date created"),
-    MODIFIED("Date modified"),
+enum class SortKey(@StringRes val labelRes: Int) {
+    NAME(R.string.sort_name),
+    CREATED(R.string.sort_created),
+    MODIFIED(R.string.sort_modified),
 }
 
 /** How the browser lays out a folder: one row per entry, or a grid of thumbnails. */
 enum class ViewMode { LIST, GRID }
 
 /** What the player does with a saved position when a video is opened. */
-enum class ResumeMode(val label: String) {
-    RESUME("Always resume"),
-    ASK("Ask each time"),
-    RESTART("Always start over"),
+enum class ResumeMode(@StringRes val labelRes: Int) {
+    RESUME(R.string.resume_always),
+    ASK(R.string.resume_ask),
+    RESTART(R.string.resume_restart);
+
+    fun label(context: Context): String = context.getString(labelRes)
 }
 
 /**
@@ -46,7 +49,7 @@ enum class ResumeMode(val label: String) {
  * constants; [LOW] is gentler on low-memory boxes, [HIGH] buffers more for high-bitrate files.
  */
 enum class BufferProfile(
-    val label: String,
+    @StringRes val labelRes: Int,
     val readAheadBytes: Int,
     val parallelReads: Int,
     val minBufferMs: Int,
@@ -55,14 +58,17 @@ enum class BufferProfile(
     val bufferForPlaybackAfterRebufferMs: Int,
     val targetBufferBytes: Int,
 ) {
-    LOW("Low", 1 * 1024 * 1024, 4, 10_000, 25_000, 1_000, 2_500, 24 * 1024 * 1024),
-    STANDARD("Standard", 2 * 1024 * 1024, 8, 15_000, 40_000, 1_000, 2_500, 48 * 1024 * 1024),
-    HIGH("High", 4 * 1024 * 1024, 8, 30_000, 90_000, 1_000, 2_500, 96 * 1024 * 1024),
+    LOW(R.string.buffer_low, 1 * 1024 * 1024, 4, 10_000, 25_000, 1_000, 2_500, 24 * 1024 * 1024),
+    STANDARD(R.string.buffer_standard, 2 * 1024 * 1024, 8, 15_000, 40_000, 1_000, 2_500, 48 * 1024 * 1024),
+    HIGH(R.string.buffer_high, 4 * 1024 * 1024, 8, 30_000, 90_000, 1_000, 2_500, 96 * 1024 * 1024);
+
+    fun label(context: Context): String = context.getString(labelRes)
 }
 
 /** How the browser orders a folder; folders always stay above files. */
 data class Sort(val key: SortKey = SortKey.NAME, val descending: Boolean = false) {
-    val label: String get() = "${key.label} ${if (descending) "↓" else "↑"}"
+    fun label(context: Context): String =
+        "${context.getString(key.labelRes)} ${if (descending) "↓" else "↑"}"
 
     fun comparator(): Comparator<SmbEntry> {
         val byName = NaturalSort.comparator()

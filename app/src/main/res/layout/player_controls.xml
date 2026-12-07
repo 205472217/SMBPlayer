@@ -103,13 +103,13 @@
                     android:id="@+id/prev_button"
                     style="@style/ControlButton"
                     android:layout_marginEnd="20dp"
-                    android:contentDescription="Previous item"
+                    android:contentDescription="@string/previous_item"
                     android:src="@drawable/ic_skip_previous" />
 
                 <ImageButton
                     android:id="@+id/exo_rew"
                     style="@style/ControlButton"
-                    android:contentDescription="Back 10 seconds"
+                    android:contentDescription="@string/back_10_seconds"
                     android:src="@drawable/ic_rewind" />
 
                 <ImageButton
@@ -120,21 +120,21 @@
                     android:layout_marginStart="32dp"
                     android:layout_marginEnd="32dp"
                     android:background="@drawable/play_bg"
-                    android:contentDescription="Play or pause"
+                    android:contentDescription="@string/play_or_pause"
                     android:padding="20dp"
                     android:tint="@color/play_icon" />
 
                 <ImageButton
                     android:id="@+id/exo_ffwd"
                     style="@style/ControlButton"
-                    android:contentDescription="Forward 30 seconds"
+                    android:contentDescription="@string/forward_30_seconds"
                     android:src="@drawable/ic_forward" />
 
                 <ImageButton
                     android:id="@+id/next_button"
                     style="@style/ControlButton"
                     android:layout_marginStart="20dp"
-                    android:contentDescription="Next item"
+                    android:contentDescription="@string/next_item"
                     android:src="@drawable/ic_skip_next" />
             </LinearLayout>
 
@@ -158,7 +158,7 @@
                     android:paddingEnd="18dp"
                     android:paddingBottom="9dp"
                     android:singleLine="true"
-                    android:text="Seek 10 s"
+                    android:text="@string/seek_default"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 

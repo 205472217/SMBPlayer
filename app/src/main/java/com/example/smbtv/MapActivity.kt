@@ -57,6 +57,10 @@ class MapActivity : Activity() {
     /** Once the user pans or zooms, the route no longer re-fits itself as points arrive. */
     private var userMoved = false
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         map = MapTileView(this)
@@ -71,8 +75,8 @@ class MapActivity : Activity() {
             setBackgroundColor(0xB3000000.toInt())
         }
         header = label("", 16f, Color.WHITE)
-        val keys = label("◀ ▲ ▼ ▶  Move   ·   OK  Zoom in   ·   ⏯ / Menu  Zoom out   ·   Back  Close", 13f, 0xCCFFFFFF.toInt())
-        val credit = label("© OpenStreetMap contributors", 11f, 0xCCFFFFFF.toInt())
+        val keys = label(getString(R.string.map_controls_hint), 13f, 0xCCFFFFFF.toInt())
+        val credit = label(getString(R.string.map_credit), 11f, 0xCCFFFFFF.toInt())
 
         setContentView(FrameLayout(this).apply {
             addView(map)
@@ -95,8 +99,8 @@ class MapActivity : Activity() {
 
     private fun showRoute(sourceId: String, path: String) {
         val source = Store(this).sources().firstOrNull { it.id == sourceId } ?: return finish()
-        val title = "Route  ·  " + (path.substringAfterLast('/').ifEmpty { source.name })
-        header.text = "$title\nListing files…"
+        val title = getString(R.string.map_route) + "  ·  " + (path.substringAfterLast('/').ifEmpty { source.name })
+        header.text = "$title\n${getString(R.string.map_listing_files)}"
         map.centerOn(30.0, 10.0, 3)
         scope.launch {
             val started = SystemClock.elapsedRealtime()
@@ -104,15 +108,15 @@ class MapActivity : Activity() {
                 GpsScanner(this@MapActivity, source).scan(path) { done, total, points ->
                     map.track = points
                     if (!userMoved) map.fit(points)
-                    header.text = "$title\nScanning $done / $total files  ·  ${points.size} with GPS"
+                    header.text = "$title\n${getString(R.string.map_scanning, done, total, points.size)}"
                 }
             }.getOrElse {
-                header.text = "$title\nCould not scan: ${it.message}"
+                header.text = "$title\n${getString(R.string.map_scan_failed, it.message)}"
                 return@launch
             }
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
             header.text = if (track.isEmpty()) {
-                "$title\nNo GPS data in these photos and videos"
+                "$title\n${getString(R.string.map_no_gps)}"
             } else {
                 val dates = DateFormat.getDateInstance(DateFormat.MEDIUM)
                 val first = dates.format(Date(track.first().time))
@@ -122,9 +126,10 @@ class MapActivity : Activity() {
                     title,
                     listOf(
                         if (first == last) first else "$first – $last",
-                        "%,.0f km".format(trackKm(track)),
-                        "$photos photos, ${track.size - photos} videos",
-                        "scanned in %.1f s".format(seconds),
+                        getString(R.string.map_km, trackKm(track)),
+                        getString(R.string.map_photos, photos),
+                        getString(R.string.map_videos, track.size - photos),
+                        getString(R.string.map_scanned_in, seconds),
                     ).joinToString("  ·  "),
                 ).joinToString("\n")
             }

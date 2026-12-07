@@ -11,6 +11,7 @@ import android.view.Display
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
@@ -36,7 +37,7 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
     private val bufValue: TextView = panel.findViewById(R.id.buf_value)
     private val fpsValue: TextView = panel.findViewById(R.id.fps_value)
     private val table: LinearLayout = panel.findViewById(R.id.stats_table)
-    private val cells = HashMap<String, TextView>()
+    private val cells = HashMap<Int, TextView>()
 
     private var videoDecoder: String? = null
     private var audioDecoder: String? = null
@@ -65,14 +66,15 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
         fpsGraph.floor = 30f
         fpsGraph.axisLabel = { "%.0f fps".format(it) }
 
-        section("Video")
-        row("Codec"); row("Resolution"); row("Bitrate"); row("Decoder")
-        section("Color")
-        row("Dynamic range"); row("Transfer / primaries"); row("Range / depth"); row("HDR metadata")
-        section("Audio")
-        row("Format"); row("Audio decoder")
-        section("Display")
-        row("Output"); row("HDR support")
+        section(R.string.stats_video)
+        row(R.string.stats_codec); row(R.string.stats_resolution); row(R.string.stats_bitrate); row(R.string.stats_decoder)
+        section(R.string.stats_color)
+        row(R.string.stats_dynamic_range); row(R.string.stats_transfer_primaries)
+        row(R.string.stats_range_depth); row(R.string.stats_hdr_metadata)
+        section(R.string.stats_audio)
+        row(R.string.stats_format); row(R.string.stats_audio_decoder)
+        section(R.string.stats_display)
+        row(R.string.stats_output); row(R.string.stats_hdr_support)
 
         // Decoder names are only reported at init time, so listen from the start.
         player.addAnalyticsListener(object : AnalyticsListener {
@@ -139,7 +141,7 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
             if (lastTick > 0 && lastRendered in 0..rendered) {
                 val fps = (rendered - lastRendered) / dt
                 fpsGraph.push(fps, marker = dropped > lastDropped)
-                fpsValue.text = "%.1f fps · %d dropped".format(fps, dropped)
+                fpsValue.text = activity.getString(R.string.stats_dropped, fps, dropped)
             }
             lastRendered = rendered
             lastDropped = dropped
@@ -153,28 +155,32 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
         val a = player.audioFormat
         val color = v?.colorInfo
 
-        set("Codec", v?.let { listOfNotNull(codecName(it.sampleMimeType), profile(it.codecs)).joinToString(" · ") })
-        set("Resolution", v?.let {
+        set(R.string.stats_codec, v?.let { listOfNotNull(codecName(it.sampleMimeType), profile(it.codecs)).joinToString(" · ") })
+        set(R.string.stats_resolution, v?.let {
             val fps = if (it.frameRate > 0) " · %.3f fps".format(it.frameRate).replace(".000", "") else ""
             val par = if (it.pixelWidthHeightRatio != 1f) " · PAR %.2f".format(it.pixelWidthHeightRatio) else ""
             "${it.width} × ${it.height}$fps$par"
         })
-        set("Bitrate", v?.let { videoBitrate(it) })
-        set("Decoder", videoDecoder)
+        set(R.string.stats_bitrate, v?.let { videoBitrate(it) })
+        set(R.string.stats_decoder, videoDecoder)
 
-        set("Dynamic range", v?.let { dynamicRange(it) })
-        set("Transfer / primaries", color?.let { "${transferName(it.colorTransfer)} / ${primariesName(it.colorSpace)}" } ?: "Not signaled")
-        set("Range / depth", v?.let {
+        set(R.string.stats_dynamic_range, v?.let { dynamicRange(it) })
+        set(
+            R.string.stats_transfer_primaries,
+            color?.let { "${transferName(it.colorTransfer)} / ${primariesName(it.colorSpace)}" }
+                ?: activity.getString(R.string.stats_not_signaled),
+        )
+        set(R.string.stats_range_depth, v?.let {
             val range = when (color?.colorRange) {
-                C.COLOR_RANGE_LIMITED -> "Limited (16–235)"
-                C.COLOR_RANGE_FULL -> "Full (0–255)"
-                else -> "Unspecified"
+                C.COLOR_RANGE_LIMITED -> activity.getString(R.string.stats_range_limited)
+                C.COLOR_RANGE_FULL -> activity.getString(R.string.stats_range_full)
+                else -> activity.getString(R.string.stats_unspecified)
             }
             "$range · ${bitDepth(it)}"
         })
-        set("HDR metadata", hdrMetadata(color?.hdrStaticInfo) ?: "None")
+        set(R.string.stats_hdr_metadata, hdrMetadata(color?.hdrStaticInfo) ?: activity.getString(R.string.stats_none))
 
-        set("Format", a?.let { audio ->
+        set(R.string.stats_format, a?.let { audio ->
             listOfNotNull(
                 codecName(audio.sampleMimeType),
                 channels(audio.channelCount),
@@ -183,33 +189,50 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
                 audio.language?.takeIf { it != "und" },
             ).joinToString(" · ")
         })
-        set("Audio decoder", audioDecoder)
+        set(R.string.stats_audio_decoder, audioDecoder)
 
         @Suppress("DEPRECATION")
         val display: Display = activity.windowManager.defaultDisplay
         val mode = display.mode
         val match = v?.frameRate?.takeIf { it > 0 }?.let { fps ->
             val ratio = mode.refreshRate / fps
-            if (abs(ratio - ratio.roundToInt()) < 0.01f) "matches content" else "≠ %.3f fps (judder)".format(fps).replace(".000", "")
+            if (abs(ratio - ratio.roundToInt()) < 0.01f) {
+                activity.getString(R.string.stats_matches_content)
+            } else {
+                activity.getString(R.string.stats_judder, fps)
+            }
         }
-        set("Output", listOfNotNull("${mode.physicalWidth} × ${mode.physicalHeight} @ %.2f Hz".format(mode.refreshRate), match).joinToString(" · "))
+        set(
+            R.string.stats_output,
+            listOfNotNull("${mode.physicalWidth} × ${mode.physicalHeight} @ %.2f Hz".format(mode.refreshRate), match)
+                .joinToString(" · "),
+        )
         // Display.Mode.getSupportedHdrTypes() replaces this only from API 34.
         @Suppress("DEPRECATION")
         val hdrTypes = display.hdrCapabilities?.supportedHdrTypes
-        set("HDR support", hdrTypes?.takeIf { it.isNotEmpty() }?.joinToString(", ") { hdrTypeName(it) } ?: "SDR only")
+        set(
+            R.string.stats_hdr_support,
+            hdrTypes?.takeIf { it.isNotEmpty() }?.joinToString(", ") { hdrTypeName(it) }
+                ?: activity.getString(R.string.stats_sdr_only),
+        )
     }
 
     private fun videoBitrate(f: Format): String {
         val declared = listOf(f.averageBitrate, f.bitrate, f.peakBitrate).firstOrNull { it > 0 }
         if (declared != null) {
-            val peak = f.peakBitrate.takeIf { it > 0 && it != declared }?.let { " (peak %.1f)".format(it / 1e6) } ?: ""
+            val peak = f.peakBitrate.takeIf { it > 0 && it != declared }
+                ?.let { activity.getString(R.string.stats_peak, it / 1e6) } ?: ""
             return "%.1f Mbit/s%s".format(declared / 1e6, peak)
         }
         // MP4s often don't declare a bitrate: estimate from file size and duration.
         val uri = player.currentMediaItem?.localConfiguration?.uri?.toString()
         val size = uri?.let { SmbStats.fileSizes[it] }
         val durationMs = player.duration
-        return if (size != null && durationMs > 0) "≈ %.1f Mbit/s (file average)".format(size * 8 / (durationMs / 1000.0) / 1e6) else "Unknown"
+        return if (size != null && durationMs > 0) {
+            activity.getString(R.string.stats_file_average, size * 8 / (durationMs / 1000.0) / 1e6)
+        } else {
+            activity.getString(R.string.stats_unknown)
+        }
     }
 
     private fun dynamicRange(f: Format): String = when {
@@ -284,20 +307,23 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
         C.COLOR_TRANSFER_SRGB -> "sRGB"
         C.COLOR_TRANSFER_LINEAR -> "Linear"
         C.COLOR_TRANSFER_GAMMA_2_2 -> "Gamma 2.2"
-        else -> "Unspecified"
+        else -> activity.getString(R.string.stats_unspecified)
     }
 
     private fun primariesName(s: Int) = when (s) {
         C.COLOR_SPACE_BT709 -> "BT.709"
         C.COLOR_SPACE_BT601 -> "BT.601"
         C.COLOR_SPACE_BT2020 -> "BT.2020"
-        else -> "Unspecified"
+        else -> activity.getString(R.string.stats_unspecified)
     }
 
     private fun channels(n: Int) = when (n) {
         Format.NO_VALUE -> null
-        1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"
-        else -> "$n ch"
+        1 -> activity.getString(R.string.stats_mono)
+        2 -> activity.getString(R.string.stats_stereo)
+        6 -> "5.1"
+        8 -> "7.1"
+        else -> activity.getString(R.string.stats_channels, n)
     }
 
     private fun hdrTypeName(t: Int) = when (t) {
@@ -321,9 +347,9 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
         return "Mastering %d / %.4f nits · MaxCLL %d · MaxFALL %d".format(maxLum, minLum, maxCll, maxFall)
     }
 
-    private fun section(title: String) {
+    private fun section(@StringRes title: Int) {
         table.addView(TextView(activity).apply {
-            text = title.uppercase()
+            text = activity.getString(title).uppercase()
             letterSpacing = 0.18f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
@@ -332,10 +358,10 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
         })
     }
 
-    private fun row(label: String) {
+    private fun row(@StringRes label: Int) {
         val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(TextView(activity).apply {
-            text = label
+            text = activity.getString(label)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(0xFF8A94A3.toInt())
         }, LinearLayout.LayoutParams(dp(130), LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -352,7 +378,7 @@ class StatsOverlay(private val activity: Activity, private val panel: View, priv
         cells[label] = value
     }
 
-    private fun set(label: String, value: String?) {
+    private fun set(@StringRes label: Int, value: String?) {
         cells[label]?.text = value ?: "—"
     }
 
