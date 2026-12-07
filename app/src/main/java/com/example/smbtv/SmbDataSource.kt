@@ -5,7 +5,6 @@ import androidx.media3.common.C
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import com.hierynomus.smbj.share.File as SmbFile
 import java.io.IOException
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -42,7 +41,7 @@ class SmbDataSource(
      */
     private var reusableBuffers: Array<ByteArray>? = null
 
-    private var file: SmbFile? = null
+    private var file: Smb.Handle? = null
     private var uri: Uri? = null
     private var position = 0L
     private var remaining = 0L
@@ -59,12 +58,18 @@ class SmbDataSource(
             throw if (e is IOException) e else IOException(e)
         }
 
+        val size = try {
+            f.fileInformation.standardInformation.endOfFile
+        } catch (e: Exception) {
+            // The handle owns a live connection, so a failure here must close it.
+            runCatching { f.close() }
+            throw if (e is IOException) e else IOException(e)
+        }
         file = f
         uri = u
         cacheStart = -1L
         cacheLen = 0
 
-        val size = f.fileInformation.standardInformation.endOfFile
         SmbStats.fileSizes[u.toString()] = size
         position = dataSpec.position
         remaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length else size - position
@@ -106,7 +111,7 @@ class SmbDataSource(
      * the rest is picked up by the next refill. Only a timeout/failure on the very first chunk
      * (no usable bytes) is reported as an error.
      */
-    private fun refill(f: SmbFile, start: Long): Int {
+    private fun refill(f: Smb.Handle, start: Long): Int {
         val parallel = profile.parallelReads
         val chunk = profile.readAheadBytes / parallel
         if (chunk <= 0) return 0
@@ -158,12 +163,18 @@ class SmbDataSource(
         return valid
     }
 
+    /**
+     * Marks the remaining reads as abandoned without interrupting their threads: interrupting a
+     * blocking smbj socket read can corrupt the shared connection (Broken pipe) for every other
+     * operation on that share. The buffers are not reused afterwards, so the still-running reads
+     * can't scribble on the next refill.
+     */
     private fun cancelFrom(futures: List<Future<Int>>, from: Int) {
-        for (i in from until futures.size) futures[i].cancel(true)
+        for (i in from until futures.size) futures[i].cancel(false)
     }
 
     /** Reads up to [len] bytes at [fileOffset] into [buffer], looping over short reads. */
-    private fun readFully(f: SmbFile, fileOffset: Long, buffer: ByteArray, len: Int): Int {
+    private fun readFully(f: Smb.Handle, fileOffset: Long, buffer: ByteArray, len: Int): Int {
         var got = 0
         while (got < len) {
             val n = f.read(buffer, fileOffset + got, got, len - got)

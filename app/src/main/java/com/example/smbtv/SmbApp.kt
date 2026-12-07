@@ -5,16 +5,15 @@ import android.net.ConnectivityManager
 import android.net.Network
 
 /**
- * Drops cached SMB sessions whenever the default network comes or goes. A Wi-Fi switch or a
- * corrected IP leaves old sockets looking "connected" while every request times out, so starting
- * fresh is what makes browsing work again without restarting the app.
+ * Closes every SMB connection whenever the default network comes or goes, so a Wi-Fi switch or a
+ * corrected IP can't leave a dead socket blocking the next operation.
  */
 class SmbApp : Application() {
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = Smb.invalidateAll()
+        override fun onAvailable(network: Network) = Smb.closeAll()
 
-        override fun onLost(network: Network) = Smb.invalidateAll()
+        override fun onLost(network: Network) = Smb.closeAll()
     }
 
     override fun onCreate() {

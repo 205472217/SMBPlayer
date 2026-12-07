@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // At the home screen nothing should still be reading over SMB; abort anything left over.
+        Smb.closeAll()
         reload()
     }
 
@@ -182,7 +184,7 @@ class MainActivity : ComponentActivity() {
                 "Remove" to {
                     confirm("Remove ${item.source.name}?", "Remove", "Its favorites are removed too.") {
                         store.removeSource(item.source.id)
-                        Smb.invalidate(item.source.id)
+                        Smb.closeAll()
                     }
                 },
             )
@@ -290,7 +292,7 @@ class MainActivity : ComponentActivity() {
                             store.updateSource(source)
                             // Drop the old session so the corrected host/share/password is used
                             // immediately instead of retrying the cached (wrong) connection.
-                            Smb.invalidate(source.id)
+                            Smb.closeAll()
                         }
                         reload()
                         dismiss()

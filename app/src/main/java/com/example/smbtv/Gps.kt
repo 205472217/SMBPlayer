@@ -22,7 +22,6 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
-import com.hierynomus.smbj.share.File as SmbFile
 
 /** One geotagged photo or video; [time] is epoch ms (UTC where the file says so). */
 data class GeoPoint(val path: String, val lat: Double, val lon: Double, val time: Long, val isVideo: Boolean)
@@ -128,7 +127,7 @@ class GpsScanner(context: Context, private val source: SmbSource) {
  * Random access to an SMB file through 64 KB blocks, so metadata parsers that hop around a file
  * cost one round trip per block instead of one per tiny read.
  */
-class SmbRandomAccess(private val file: SmbFile, private val length: Long) : MediaDataSource() {
+class SmbRandomAccess(private val file: Smb.Handle, private val length: Long) : MediaDataSource() {
 
     private val blocks = object : LinkedHashMap<Long, ByteArray>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > 32

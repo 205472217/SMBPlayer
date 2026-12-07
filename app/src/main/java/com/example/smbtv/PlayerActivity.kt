@@ -196,6 +196,8 @@ class PlayerActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // Drop every open connection so a broken SMB read can't linger in the background.
+                if (error.errorCodeName.startsWith("ERROR_CODE_IO")) Smb.closeAll()
                 Toast.makeText(this@PlayerActivity, "Playback failed: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
             }
         })
@@ -695,12 +697,29 @@ class PlayerActivity : Activity() {
         }
     }
 
+    /**
+     * Stop immediately when the player is covered. When leaving for good, the player is stopped and
+     * every SMB connection is closed, so no playback read keeps running in the background. This runs
+     * before the browser's onResume, so the two never fight over the share.
+     */
+    override fun onPause() {
+        if (::player.isInitialized) {
+            savePosition()
+            if (isFinishing) {
+                player.stop()
+                Smb.closeAll()
+            } else {
+                player.pause()
+            }
+        }
+        super.onPause()
+    }
+
     override fun onStop() {
         if (::player.isInitialized) {
             handler.removeCallbacks(autoSave)
             stats.stop()
-            savePosition()
-            player.pause()
+            // Position and pause were already handled in onPause.
         }
         super.onStop()
     }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 
 class BrowserActivity : ComponentActivity() {
 
@@ -48,6 +49,10 @@ class BrowserActivity : ComponentActivity() {
 
     /** Background job warming the current folder's subfolder covers; cancelled on navigation. */
     private var prefetchJob: Job? = null
+
+    /** In-flight folder listing; a newer load or a Back makes its result irrelevant. */
+    private var loadJob: Job? = null
+    private var loadToken = 0
 
     /** Folder already queued for cover prefetch (path + cover setting) so revisits do no work. */
     private var prefetchedTarget: String? = null
@@ -146,7 +151,7 @@ class BrowserActivity : ComponentActivity() {
         val retarget = latest.targetKey() != source.targetKey()
         source = latest
         if (retarget) {
-            Smb.invalidate(source.id)
+            Smb.closeAll()
             history.clear()
             prefetchedTarget = null
         }
@@ -174,6 +179,8 @@ class BrowserActivity : ComponentActivity() {
 
         // Refresh resume markers after returning from the player, without hitting the network.
         if (loaded) {
+            // Retry tiles/covers that failed while the player was tearing down its SMB reads.
+            thumbnails.clearFailures()
             val focused = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: 0
             render()
             list.focusRow(focused)
@@ -181,12 +188,22 @@ class BrowserActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        // Leaving this screen: abort every in-flight SMB read now, before the next screen opens its
+        // own connection. This also happens when going to the player, so nothing competes with it.
+        Smb.closeAll()
+        super.onPause()
+    }
+
     override fun onStop() {
-        // Don't let cover prefetch or tile loads compete with playback for the SMB connection
-        // and read threads while this screen is hidden.
+        // Stop every background operation as soon as this screen is hidden: no cover prefetch or
+        // tile load may keep running while the browser is not visible.
         prefetchJob?.cancel()
         prefetchJob = null
         prefetchedTarget = null
+        loadJob?.cancel()
+        loadJob = null
+        loadToken++
         if (::gridAdapter.isInitialized) gridAdapter.cancelLoads()
         super.onStop()
     }
@@ -196,28 +213,36 @@ class BrowserActivity : ComponentActivity() {
      * history only after the load succeeds, so a failed navigation never corrupts Back.
      */
     private fun load(dir: String, focusName: String? = null, push: DirSnapshot? = null) {
+        // A slow listing must not overwrite the folder the user has since navigated to. The SMB
+        // call itself can't be interrupted, but its result is ignored once a newer load starts.
+        val token = ++loadToken
+        loadJob?.cancel()
         prefetchJob?.cancel()
         prefetchedTarget = null
         loading.visibility = View.VISIBLE
-        lifecycleScope.launch {
-            runCatching { withContext(Dispatchers.IO) { Smb.list(source, dir) } }
-                .onSuccess { all ->
-                    if (push != null) history.addLast(push)
-                    path = dir
-                    entries = all
-                        .filter { (it.isDir || it.isMedia) && !it.isHiddenFolderImage() }
-                        .sortedWith(sort.comparator())
-                    loaded = true
-                    render()
-                    list.focusRow(entries.indexOfFirst { it.name == focusName }.coerceAtLeast(0))
-                    startCoverPrefetch()
-                }
-                .onFailure {
-                    Toast.makeText(this@BrowserActivity, "Could not open folder: ${it.message}", Toast.LENGTH_LONG).show()
-                    // Nothing to show if the start folder itself is gone (e.g. a renamed favorite folder).
-                    if (!loaded) finish()
-                }
-            loading.visibility = View.GONE
+        loadJob = lifecycleScope.launch {
+            try {
+                val all = withContext(Dispatchers.IO) { Smb.list(source, dir) }
+                if (token != loadToken) return@launch
+                if (push != null) history.addLast(push)
+                path = dir
+                entries = all
+                    .filter { (it.isDir || it.isMedia) && !it.isHiddenFolderImage() }
+                    .sortedWith(sort.comparator())
+                loaded = true
+                render()
+                list.focusRow(entries.indexOfFirst { it.name == focusName }.coerceAtLeast(0))
+                startCoverPrefetch()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (token != loadToken) return@launch
+                Toast.makeText(this@BrowserActivity, "Could not open folder: ${e.message}", Toast.LENGTH_LONG).show()
+                // Nothing to show if the start folder itself is gone (e.g. a renamed favorite folder).
+                if (!loaded) finish()
+            } finally {
+                if (token == loadToken) loading.visibility = View.GONE
+            }
         }
     }
 
@@ -229,8 +254,12 @@ class BrowserActivity : ComponentActivity() {
 
     /** Restores a cached parent folder with no network access, keeping the previous focus. */
     private fun restore(snapshot: DirSnapshot) {
+        // Drop any slower listing still running for a folder we're leaving.
+        loadToken++
+        loadJob?.cancel()
         prefetchJob?.cancel()
         prefetchedTarget = null
+        loading.visibility = View.GONE
         path = snapshot.path
         // Re-sort in memory so the global sort setting still applies to the restored folder.
         entries = snapshot.entries.sortedWith(sort.comparator())

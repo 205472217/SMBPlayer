@@ -117,6 +117,7 @@ class ThumbnailLoader(
      * Reuses a recent probe for [dir] while its parent-listing modified time is unchanged (a cover
      * added/removed bumps that time, causing an immediate re-check). [COVER_PROBE_TTL_MS] covers
      * an in-place edit of folder.jpg, and keeps navigating folders from re-statting every child.
+     * A transient network failure is never cached as "no cover", so it is retried next time.
      */
     private fun findCover(dir: String, dirModified: Long): Cover? {
         val now = System.currentTimeMillis()
@@ -125,16 +126,31 @@ class ThumbnailLoader(
         }
 
         var cover: Cover? = null
+        var unavailable = false
         for (name in COVER_NAMES) {
             val path = if (dir.isEmpty()) name else "$dir/$name"
-            val stat = Smb.statOrNull(source, path) ?: continue
-            cover = Cover(path, stat.size, stat.modified)
-            break
+            when (val result = Smb.probe(source, path)) {
+                is Smb.StatResult.Found -> {
+                    cover = Cover(path, result.stat.size, result.stat.modified)
+                    break
+                }
+                Smb.StatResult.NotFound -> Unit
+                // Don't burn through every candidate name when the connection itself is failing.
+                Smb.StatResult.Unavailable -> {
+                    unavailable = true
+                    break
+                }
+            }
         }
-        if (probes.size > MAX_PROBES) probes.clear()
-        probes[dir] = Probe(cover, dirModified, now)
+        if (!unavailable) {
+            if (probes.size > MAX_PROBES) probes.clear()
+            probes[dir] = Probe(cover, dirModified, now)
+        }
         return cover
     }
+
+    /** Forgets remembered failures so returning to the browser retries tiles that hit a hiccup. */
+    fun clearFailures() = failed.clear()
 
     /** Decodes a photo with heavy downsampling, applying its EXIF orientation. */
     private fun imageThumb(path: String, size: Long, targetPx: Int): Bitmap? {
