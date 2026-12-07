@@ -65,10 +65,15 @@ data class Sort(val key: SortKey = SortKey.NAME, val descending: Boolean = false
     val label: String get() = "${key.label} ${if (descending) "↓" else "↑"}"
 
     fun comparator(): Comparator<SmbEntry> {
+        val byName = NaturalSort.comparator()
         val byKey: Comparator<SmbEntry> = when (key) {
-            SortKey.NAME -> compareBy { it.name.lowercase() }
-            SortKey.CREATED -> compareBy<SmbEntry> { it.created }.thenBy { it.name.lowercase() }
-            SortKey.MODIFIED -> compareBy<SmbEntry> { it.modified }.thenBy { it.name.lowercase() }
+            SortKey.NAME -> Comparator { a, b -> byName.compare(a.name, b.name) }
+            SortKey.CREATED -> Comparator { a, b ->
+                a.created.compareTo(b.created).takeIf { it != 0 } ?: byName.compare(a.name, b.name)
+            }
+            SortKey.MODIFIED -> Comparator { a, b ->
+                a.modified.compareTo(b.modified).takeIf { it != 0 } ?: byName.compare(a.name, b.name)
+            }
         }
         return compareByDescending<SmbEntry> { it.isDir }.then(if (descending) byKey.reversed() else byKey)
     }

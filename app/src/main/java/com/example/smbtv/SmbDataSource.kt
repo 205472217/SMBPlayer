@@ -12,6 +12,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 
@@ -26,11 +29,18 @@ import kotlin.math.min
 class SmbDataSource(
     private val lookup: (String) -> SmbSource?,
     private val profile: BufferProfile = BufferProfile.STANDARD,
+    private val pool: ExecutorService = PLAYBACK_POOL,
 ) : BaseDataSource(/* isNetwork = */ true) {
 
     private val cache = ByteArray(profile.readAheadBytes)
     private var cacheStart = -1L
     private var cacheLen = 0
+
+    /**
+     * Chunk buffers kept for the next refill. Only reused when the previous refill did not abandon
+     * a chunk that could still be writing into them; otherwise a fresh set is allocated (rare).
+     */
+    private var reusableBuffers: Array<ByteArray>? = null
 
     private var file: SmbFile? = null
     private var uri: Uri? = null
@@ -90,35 +100,73 @@ class SmbDataSource(
     }
 
     /**
-     * Fills [cache] with the file bytes starting at [start]. Returns the length of the
-     * contiguous valid prefix (less than the window only at end of file).
+     * Fills [cache] with the file bytes starting at [start] and returns the length of the
+     * contiguous valid prefix. Chunks are fetched into their own buffers and copied in order, so
+     * a slow or stuck chunk only limits how much is returned now instead of stalling the player:
+     * the rest is picked up by the next refill. Only a timeout/failure on the very first chunk
+     * (no usable bytes) is reported as an error.
      */
     private fun refill(f: SmbFile, start: Long): Int {
         val parallel = profile.parallelReads
         val chunk = profile.readAheadBytes / parallel
+        if (chunk <= 0) return 0
+
+        val buffers = reusableBuffers?.also { reusableBuffers = null }
+            ?: Array(parallel) { ByteArray(chunk) }
         val futures = (0 until parallel).map { i ->
-            val at = i * chunk
-            IO_POOL.submit(Callable { readFully(f, start + at, at, chunk) })
+            val at = i.toLong() * chunk
+            pool.submit(Callable { readFully(f, start + at, buffers[i], chunk) })
         }
-        // Wait for every chunk before returning so no task writes into the cache later.
-        val results = futures.map { runCatching { it.get() } }
-        results.firstOrNull { it.isFailure }?.let { throw (it.exceptionOrNull() as? ExecutionException)?.cause ?: it.exceptionOrNull()!! }
 
         var valid = 0
-        for (r in results) {
-            val got = r.getOrThrow()
+        var reusable = true
+        for (i in 0 until parallel) {
+            val got = try {
+                futures[i].get(READ_CHUNK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (e: TimeoutException) {
+                reusable = false // this chunk may still be writing into its buffer
+                cancelFrom(futures, i)
+                if (i == 0) throw IOException("SMB read timed out", e)
+                break
+            } catch (e: ExecutionException) {
+                if (i + 1 < parallel) reusable = false
+                cancelFrom(futures, i + 1)
+                val cause = e.cause ?: e
+                if (i == 0) throw (cause as? IOException ?: IOException(cause))
+                break
+            } catch (e: InterruptedException) {
+                reusable = false
+                cancelFrom(futures, i)
+                Thread.currentThread().interrupt()
+                break
+            }
+            if (got <= 0) {
+                if (i + 1 < parallel) reusable = false
+                cancelFrom(futures, i + 1)
+                break
+            }
+            System.arraycopy(buffers[i], 0, cache, i * chunk, got)
             valid += got
-            if (got < chunk) break
+            if (got < chunk) {
+                if (i + 1 < parallel) reusable = false
+                cancelFrom(futures, i + 1)
+                break
+            }
         }
+        if (reusable) reusableBuffers = buffers
         SmbStats.bytesRead.addAndGet(valid.toLong())
         return valid
     }
 
-    /** Reads up to [len] bytes at [fileOffset] into cache[dstOffset...], looping over short reads. */
-    private fun readFully(f: SmbFile, fileOffset: Long, dstOffset: Int, len: Int): Int {
+    private fun cancelFrom(futures: List<Future<Int>>, from: Int) {
+        for (i in from until futures.size) futures[i].cancel(true)
+    }
+
+    /** Reads up to [len] bytes at [fileOffset] into [buffer], looping over short reads. */
+    private fun readFully(f: SmbFile, fileOffset: Long, buffer: ByteArray, len: Int): Int {
         var got = 0
         while (got < len) {
-            val n = f.read(cache, fileOffset + got, dstOffset + got, len - got)
+            val n = f.read(buffer, fileOffset + got, got, len - got)
             if (n <= 0) break
             got += n
         }
@@ -139,17 +187,25 @@ class SmbDataSource(
     class Factory(
         private val lookup: (String) -> SmbSource?,
         private val profile: BufferProfile = BufferProfile.STANDARD,
+        private val pool: ExecutorService = PLAYBACK_POOL,
     ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = SmbDataSource(lookup, profile)
+        override fun createDataSource(): DataSource = SmbDataSource(lookup, profile, pool)
     }
 
-    private companion object {
+    companion object {
         /** Sized for the widest profile so it is shared across all open files. */
-        const val MAX_PARALLEL_READS = 8
+        private const val MAX_PARALLEL_READS = 8
+        private const val BACKGROUND_READS = 4
+        private const val READ_CHUNK_TIMEOUT_MS = 10_000L
 
-        /** Shared across all open files so concurrent playback doesn't spawn threads per file. */
-        val IO_POOL: ExecutorService = Executors.newFixedThreadPool(MAX_PARALLEL_READS) { r ->
+        /** Playback and photo viewing; shared across files so playback spawns no threads per file. */
+        val PLAYBACK_POOL: ExecutorService = Executors.newFixedThreadPool(MAX_PARALLEL_READS) { r ->
             Thread(r, "smb-read").apply { isDaemon = true }
+        }
+
+        /** Thumbnail/cover reads, kept separate so they can never steal playback threads. */
+        val BACKGROUND_POOL: ExecutorService = Executors.newFixedThreadPool(BACKGROUND_READS) { r ->
+            Thread(r, "smb-thumb").apply { isDaemon = true }
         }
     }
 }

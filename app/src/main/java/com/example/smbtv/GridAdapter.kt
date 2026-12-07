@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -32,10 +33,20 @@ class GridAdapter(
 
     private val items = mutableListOf<GridItem>()
 
+    /** In-flight tile loads, so leaving the screen can stop them touching SMB/disk. */
+    private val jobs = ConcurrentHashMap.newKeySet<Job>()
+
     fun submit(newItems: List<GridItem>) {
+        cancelLoads()
         items.clear()
         items.addAll(newItems)
         notifyDataSetChanged()
+    }
+
+    /** Cancels every in-flight tile load (called when the browser is hidden, e.g. during playback). */
+    fun cancelLoads() {
+        jobs.forEach { it.cancel() }
+        jobs.clear()
     }
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {
@@ -76,8 +87,8 @@ class GridAdapter(
         }
 
         val path = item.path
-        holder.job = scope.launch {
-            val bitmap = loader.load(item, THUMB_PX)
+        val job = scope.launch {
+            val bitmap = loader.load(item, THUMBNAIL_PX)
             if (holder.boundPath == path) {
                 if (bitmap != null) {
                     holder.thumb.setImageBitmap(bitmap)
@@ -88,6 +99,9 @@ class GridAdapter(
                 }
             }
         }
+        jobs += job
+        job.invokeOnCompletion { jobs.remove(job) }
+        holder.job = job
     }
 
     override fun onViewRecycled(holder: Holder) {
@@ -103,9 +117,5 @@ class GridAdapter(
     private fun TextView.setTextOrHide(value: String?) {
         text = value
         visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
-    }
-
-    private companion object {
-        const val THUMB_PX = 400
     }
 }

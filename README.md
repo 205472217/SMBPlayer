@@ -1,4 +1,4 @@
-# SMB TV Player
+# SMB Player
 
 A fast, minimal Android TV player for videos and photos on SMB/CIFS network shares (NAS, Windows shares, Samba).
 Built for low-power TV boxes, e.g. Amlogic S905Y4 with 2 GB RAM.
@@ -33,7 +33,7 @@ Built for low-power TV boxes, e.g. Amlogic S905Y4 with 2 GB RAM.
 
 Or copy the APK to the TV and open it with a file manager that can install packages.
 
-Then open **SMB TV Player**, choose **Add network share** and enter host, share name and
+Then open **SMB Player**, choose **Add network share** and enter host, share name and
 credentials (leave the username empty for guest access).
 
 ## Performance notes

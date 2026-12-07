@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
                 "Remove" to {
                     confirm("Remove ${item.source.name}?", "Remove", "Its favorites are removed too.") {
                         store.removeSource(item.source.id)
+                        Smb.invalidate(item.source.id)
                     }
                 },
             )
@@ -283,7 +284,14 @@ class MainActivity : ComponentActivity() {
                             user = user.text.toString().trim(),
                             password = pass.text.toString(),
                         )
-                        if (existing == null) store.addSource(source) else store.updateSource(source)
+                        if (existing == null) {
+                            store.addSource(source)
+                        } else {
+                            store.updateSource(source)
+                            // Drop the old session so the corrected host/share/password is used
+                            // immediately instead of retrying the cached (wrong) connection.
+                            Smb.invalidate(source.id)
+                        }
                         reload()
                         dismiss()
                     }

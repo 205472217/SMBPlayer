@@ -8,7 +8,7 @@ if not defined ANDROID_SDK_ROOT set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
 set "PATH=%JAVA_HOME%\bin;%ANDROID_HOME%\platform-tools;%ANDROID_HOME%\cmdline-tools\latest\bin;%PATH%"
 
 echo ============================================
-echo   Building SMB TV Player APK (Release)
+echo   Building SMB Player APK (Release)
 echo ============================================
 echo.
 

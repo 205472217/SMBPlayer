@@ -14,7 +14,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,6 +28,9 @@ class BrowserActivity : ComponentActivity() {
 
         /** Folder to start in, relative to the share root; Back from here leaves the browser. */
         const val EXTRA_PATH = "path"
+
+        /** Grace period before cover prefetch starts, so fast navigation never contends with it. */
+        private const val PREFETCH_DELAY_MS = 1_200L
     }
 
     private lateinit var source: SmbSource
@@ -39,6 +45,12 @@ class BrowserActivity : ComponentActivity() {
     private lateinit var sortButton: TextView
     private lateinit var viewModeButton: TextView
     private lateinit var thumbnails: ThumbnailLoader
+
+    /** Background job warming the current folder's subfolder covers; cancelled on navigation. */
+    private var prefetchJob: Job? = null
+
+    /** Folder already queued for cover prefetch (path + cover setting) so revisits do no work. */
+    private var prefetchedTarget: String? = null
     private val listAdapter = RowAdapter(onClick = ::onItemClick, onLongClick = ::toggleFavorite)
     private lateinit var gridAdapter: GridAdapter
     private var viewMode = ViewMode.LIST
@@ -52,6 +64,19 @@ class BrowserActivity : ComponentActivity() {
     private var entries: List<SmbEntry> = emptyList()
     private lateinit var sort: Sort
     private var loaded = false
+
+    /**
+     * Snapshots of the folders visited on the way down, so Back restores the parent from memory
+     * instead of re-listing it over SMB. Order is bottom (share root) → top (current's parent).
+     */
+    private val history = ArrayDeque<DirSnapshot>()
+
+    private class DirSnapshot(
+        val path: String,
+        val entries: List<SmbEntry>,
+        val focusIndex: Int,
+        val focusName: String?,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,7 +109,7 @@ class BrowserActivity : ComponentActivity() {
 
         viewMode = store.viewMode()
         folderCovers = store.folderCovers()
-        thumbnails = ThumbnailLoader(source, folderCovers)
+        thumbnails = newThumbnails(folderCovers)
         gridAdapter = GridAdapter(
             onClick = ::onItemClick,
             onLongClick = ::toggleFavorite,
@@ -93,9 +118,15 @@ class BrowserActivity : ComponentActivity() {
         )
         applyLayoutManager(viewMode)
 
-        // Back goes up one folder (keeping focus on the folder we came from); from the start folder it leaves.
+        // Back restores the parent folder from the in-memory history (no SMB request); from the
+        // start folder it leaves.
         onBackPressedDispatcher.addCallback(this) {
-            if (path == root) finish() else load(path.substringBeforeLast('/', ""), focusName = path.substringAfterLast('/'))
+            when {
+                history.isNotEmpty() -> restore(history.removeLast())
+                path == root -> finish()
+                // Fallback for a path opened directly (should not normally happen).
+                else -> load(path.substringBeforeLast('/', ""), focusName = path.substringAfterLast('/'))
+            }
         }
 
         root = intent.getStringExtra(EXTRA_PATH).orEmpty()
@@ -104,11 +135,27 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+
+        // Pick up connection edits made on the start screen. If the server/share/credentials
+        // changed, drop the old session and re-list so the corrected details take effect.
+        val latest = store.sources().firstOrNull { it.id == source.id }
+        if (latest == null) {
+            finish()
+            return
+        }
+        val retarget = latest.targetKey() != source.targetKey()
+        source = latest
+        if (retarget) {
+            Smb.invalidate(source.id)
+            history.clear()
+            prefetchedTarget = null
+        }
+
         // Rebuild the thumbnail loader when the folder-cover preference changed in Settings.
         val covers = store.folderCovers()
-        if (covers != folderCovers) {
+        if (retarget || covers != folderCovers) {
             folderCovers = covers
-            thumbnails = ThumbnailLoader(source, covers)
+            thumbnails = newThumbnails(covers)
             gridAdapter = GridAdapter(
                 onClick = ::onItemClick,
                 onLongClick = ::toggleFavorite,
@@ -116,20 +163,46 @@ class BrowserActivity : ComponentActivity() {
                 scope = lifecycleScope,
             )
             if (viewMode == ViewMode.GRID) list.adapter = gridAdapter
+            prefetchedTarget = null
         }
+
+        if (retarget) {
+            loaded = false
+            load(path)
+            return
+        }
+
         // Refresh resume markers after returning from the player, without hitting the network.
         if (loaded) {
             val focused = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: 0
             render()
             list.focusRow(focused)
+            startCoverPrefetch()
         }
     }
 
-    private fun load(dir: String, focusName: String? = null) {
+    override fun onStop() {
+        // Don't let cover prefetch or tile loads compete with playback for the SMB connection
+        // and read threads while this screen is hidden.
+        prefetchJob?.cancel()
+        prefetchJob = null
+        prefetchedTarget = null
+        if (::gridAdapter.isInitialized) gridAdapter.cancelLoads()
+        super.onStop()
+    }
+
+    /**
+     * Loads [dir] over SMB. When [push] is given, the current folder's snapshot is pushed onto the
+     * history only after the load succeeds, so a failed navigation never corrupts Back.
+     */
+    private fun load(dir: String, focusName: String? = null, push: DirSnapshot? = null) {
+        prefetchJob?.cancel()
+        prefetchedTarget = null
         loading.visibility = View.VISIBLE
         lifecycleScope.launch {
             runCatching { withContext(Dispatchers.IO) { Smb.list(source, dir) } }
                 .onSuccess { all ->
+                    if (push != null) history.addLast(push)
                     path = dir
                     entries = all
                         .filter { (it.isDir || it.isMedia) && !it.isHiddenFolderImage() }
@@ -137,6 +210,7 @@ class BrowserActivity : ComponentActivity() {
                     loaded = true
                     render()
                     list.focusRow(entries.indexOfFirst { it.name == focusName }.coerceAtLeast(0))
+                    startCoverPrefetch()
                 }
                 .onFailure {
                     Toast.makeText(this@BrowserActivity, "Could not open folder: ${it.message}", Toast.LENGTH_LONG).show()
@@ -144,6 +218,67 @@ class BrowserActivity : ComponentActivity() {
                     if (!loaded) finish()
                 }
             loading.visibility = View.GONE
+        }
+    }
+
+    /** Captures the current folder and the focused row so Back can restore them instantly. */
+    private fun snapshotCurrent(): DirSnapshot {
+        val index = list.focusedChild?.let { list.getChildAdapterPosition(it) } ?: 0
+        return DirSnapshot(path, entries, index, entries.getOrNull(index)?.name)
+    }
+
+    /** Restores a cached parent folder with no network access, keeping the previous focus. */
+    private fun restore(snapshot: DirSnapshot) {
+        prefetchJob?.cancel()
+        prefetchedTarget = null
+        path = snapshot.path
+        // Re-sort in memory so the global sort setting still applies to the restored folder.
+        entries = snapshot.entries.sortedWith(sort.comparator())
+        loaded = true
+        render()
+        val index = snapshot.focusName
+            ?.let { name -> entries.indexOfFirst { it.name == name } }
+            ?: snapshot.focusIndex
+        list.focusRow(index.coerceAtLeast(0))
+    }
+
+    private fun newThumbnails(covers: Boolean) =
+        ThumbnailLoader(source, covers, File(cacheDir, "thumbnails"))
+
+    /**
+     * Warms the covers of the current folder's immediate subfolders (one level only). Only worth
+     * doing in grid mode (covers aren't shown in the list) and only once per folder; a short delay
+     * means quick navigation never leaves a burst of probes competing with the next folder's listing.
+     */
+    private fun startCoverPrefetch() {
+        if (!folderCovers || !loaded || viewMode != ViewMode.GRID) {
+            prefetchJob?.cancel()
+            prefetchJob = null
+            return
+        }
+        val target = "$path|$folderCovers"
+        // Already queued/running/done for this folder: don't cancel it or start a duplicate.
+        if (prefetchedTarget == target) return
+
+        prefetchJob?.cancel()
+        prefetchJob = null
+        val folders = entries.filter { it.isDir }.map { entry ->
+            GridItem(
+                path = join(path, entry.name),
+                title = entry.name,
+                subtitle = null,
+                isDir = true,
+                isVideo = false,
+                isImage = false,
+                size = entry.size,
+                modified = entry.modified,
+            )
+        }
+        prefetchedTarget = target
+        if (folders.isEmpty()) return
+        prefetchJob = lifecycleScope.launch {
+            delay(PREFETCH_DELAY_MS)
+            thumbnails.prefetch(folders, THUMBNAIL_PX)
         }
     }
 
@@ -237,6 +372,8 @@ class BrowserActivity : ComponentActivity() {
         applyLayoutManager(mode)
         render()
         list.focusRow(focused.coerceIn(0, (entries.size - 1).coerceAtLeast(0)))
+        prefetchedTarget = null
+        startCoverPrefetch()
     }
 
     private fun updateViewModeButton() {
@@ -258,7 +395,7 @@ class BrowserActivity : ComponentActivity() {
     private fun onItemClick(index: Int) {
         val entry = entries.getOrNull(index) ?: return
         if (entry.isDir) {
-            load(join(path, entry.name))
+            load(join(path, entry.name), push = snapshotCurrent())
             return
         }
         // Queue all photos and videos in this folder, in the order shown, so Right / the end of a
