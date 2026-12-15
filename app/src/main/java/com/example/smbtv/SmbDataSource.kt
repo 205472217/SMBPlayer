@@ -6,12 +6,12 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
@@ -31,9 +31,20 @@ class SmbDataSource(
     private val pool: ExecutorService = PLAYBACK_POOL,
 ) : BaseDataSource(/* isNetwork = */ true) {
 
-    private val cache = ByteArray(profile.readAheadBytes)
-    private var cacheStart = -1L
-    private var cacheLen = 0
+    /**
+     * Recently fetched blocks, newest first. ExoPlayer discards its own sample buffer on a seek,
+     * so without this a backward seek would read the same bytes from SMB again. The blocks belong
+     * to the media item: they survive seeks and are only dropped when another URI is opened. The
+     * size is bounded, so only the last few blocks (seconds, not minutes) can be reused.
+     */
+    private val windows = ArrayDeque<Window>()
+    private val spareWindows = ArrayDeque<ByteArray>()
+    private var cachedBytes = 0
+    private var cachedUri: Uri? = null
+
+    private class Window(val start: Long, val data: ByteArray, val length: Int) {
+        fun contains(position: Long) = position >= start && position < start + length
+    }
 
     /**
      * Chunk buffers kept for the next refill. Only reused when the previous refill did not abandon
@@ -41,14 +52,55 @@ class SmbDataSource(
      */
     private var reusableBuffers: Array<ByteArray>? = null
 
-    private var file: Smb.Handle? = null
+    private var file: OpenFile? = null
     private var uri: Uri? = null
     private var position = 0L
     private var remaining = 0L
 
+    /**
+     * One open handle and the number of parallel reads still using it. A seek or an item change
+     * cancels the load and closes the data source while its refill tasks may still be reading; the
+     * handle is only closed once they have finished. Closing it underneath them leaves the SMB
+     * reads waiting for the full socket timeout, which fills the shared read pool and makes the
+     * next load fail with an I/O error.
+     */
+    private class OpenFile(val handle: Smb.Handle) {
+        private var pendingReads = 0
+        private var closeRequested = false
+
+        @Synchronized
+        fun addReads(count: Int) {
+            pendingReads += count
+        }
+
+        /** True when this was the last pending read and a close had been requested. */
+        @Synchronized
+        fun readFinished(): Boolean {
+            pendingReads--
+            if (pendingReads == 0 && closeRequested) {
+                closeRequested = false
+                return true
+            }
+            return false
+        }
+
+        /** True when the handle can be closed now, false when the last pending read will close it. */
+        @Synchronized
+        fun requestClose(): Boolean {
+            if (pendingReads > 0) {
+                closeRequested = true
+                return false
+            }
+            return true
+        }
+    }
+
     override fun open(dataSpec: DataSpec): Long {
         transferInitializing(dataSpec)
         val u = dataSpec.uri
+        // A data source instance serves one media item; only a different URI starts a fresh cache.
+        if (cachedUri != null && cachedUri != u) clearWindows()
+        cachedUri = u
         val src = lookup(u.authority.orEmpty()) ?: throw IOException("Unknown SMB source")
         val path = u.pathSegments.joinToString("/")
 
@@ -65,15 +117,14 @@ class SmbDataSource(
             runCatching { f.close() }
             throw if (e is IOException) e else IOException(e)
         }
-        file = f
+        file = OpenFile(f)
         uri = u
-        cacheStart = -1L
-        cacheLen = 0
 
         SmbStats.fileSizes[u.toString()] = size
         position = dataSpec.position
-        remaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length else size - position
-        remaining = remaining.coerceAtLeast(0L)
+        // Never promise bytes the file does not have: a stale/oversized request must end at EOF.
+        val available = (size - position).coerceAtLeast(0L)
+        remaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) min(dataSpec.length, available) else available
 
         transferStarted(dataSpec)
         return remaining
@@ -84,43 +135,90 @@ class SmbDataSource(
         if (remaining <= 0L) return C.RESULT_END_OF_INPUT
         val f = file ?: return C.RESULT_END_OF_INPUT
 
-        if (position < cacheStart || position >= cacheStart + cacheLen) {
-            val n = try {
-                refill(f, position)
-            } catch (e: Exception) {
-                throw if (e is IOException) e else IOException(e)
-            }
-            if (n <= 0) return C.RESULT_END_OF_INPUT
-            cacheStart = position
-            cacheLen = n
+        val window = try {
+            // `remaining` only reaches zero at EOF, so failing to fetch data here is an error, not
+            // the end of the stream. Reporting EOF would make CacheDataSource record a short file
+            // length and reject every later forward seek as out of range.
+            windowAt(f, position) ?: throw IOException("SMB read returned no data at $position")
+        } catch (e: Exception) {
+            throw if (e is IOException) e else IOException(e)
         }
 
-        val available = cacheStart + cacheLen - position
-        val n = min(min(length.toLong(), available), remaining).toInt()
-        System.arraycopy(cache, (position - cacheStart).toInt(), buffer, offset, n)
+        val from = (position - window.start).toInt()
+        val available = window.length - from
+        if (available <= 0) throw IOException("SMB read returned no data at $position")
+        val n = min(min(length.toLong(), available.toLong()), remaining).toInt()
+        System.arraycopy(window.data, from, buffer, offset, n)
         position += n
         remaining -= n
         bytesTransferred(n)
         return n
     }
 
+    /** The cached block covering [position], or a freshly fetched one, which becomes the newest. */
+    private fun windowAt(f: OpenFile, position: Long): Window? {
+        val cached = windows.indexOfFirst { it.contains(position) }
+        if (cached >= 0) {
+            val window = windows.removeAt(cached)
+            windows.addFirst(window)
+            return window
+        }
+
+        val data = spareWindows.removeLastOrNull() ?: ByteArray(profile.readAheadBytes)
+        val length = refill(f, position, data)
+        if (length <= 0) {
+            spareWindows.addLast(data)
+            return null
+        }
+        val window = Window(position, data, length)
+        addWindow(window)
+        return window
+    }
+
+    private fun addWindow(window: Window) {
+        windows.addFirst(window)
+        cachedBytes += window.data.size
+        while (cachedBytes > profile.readAheadBytes * MAX_CACHED_WINDOWS && windows.size > 1) {
+            val evicted = windows.removeLast()
+            cachedBytes -= evicted.data.size
+            if (spareWindows.size < MAX_SPARE_WINDOWS) spareWindows.addLast(evicted.data)
+        }
+    }
+
+    private fun clearWindows() {
+        cachedBytes = 0
+        while (windows.isNotEmpty()) {
+            val window = windows.removeLast()
+            if (spareWindows.size < MAX_SPARE_WINDOWS) spareWindows.addLast(window.data)
+        }
+    }
+
     /**
-     * Fills [cache] with the file bytes starting at [start] and returns the length of the
+     * Fills [dest] with the file bytes starting at [start] and returns the length of the
      * contiguous valid prefix. Chunks are fetched into their own buffers and copied in order, so
      * a slow or stuck chunk only limits how much is returned now instead of stalling the player:
-     * the rest is picked up by the next refill. Only a timeout/failure on the very first chunk
-     * (no usable bytes) is reported as an error.
+     * the rest is picked up by the next refill. A timeout/failure on the very first chunk (no
+     * usable bytes) and any cancellation are reported as an error, never as end of input.
      */
-    private fun refill(f: Smb.Handle, start: Long): Int {
+    private fun refill(f: OpenFile, start: Long, dest: ByteArray): Int {
         val parallel = profile.parallelReads
         val chunk = profile.readAheadBytes / parallel
         if (chunk <= 0) return 0
 
         val buffers = reusableBuffers?.also { reusableBuffers = null }
             ?: Array(parallel) { ByteArray(chunk) }
+        val handle = f.handle
+        f.addReads(parallel)
         val futures = (0 until parallel).map { i ->
             val at = i.toLong() * chunk
-            pool.submit(Callable { readFully(f, start + at, buffers[i], chunk) })
+            pool.submit(Callable {
+                try {
+                    readFully(handle, start + at, buffers[i], chunk)
+                } finally {
+                    // The last read after a close request releases the handle, off the load thread.
+                    if (f.readFinished()) runCatching { handle.close() }
+                }
+            })
         }
 
         var valid = 0
@@ -130,47 +228,36 @@ class SmbDataSource(
                 futures[i].get(READ_CHUNK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             } catch (e: TimeoutException) {
                 reusable = false // this chunk may still be writing into its buffer
-                cancelFrom(futures, i)
                 if (i == 0) throw IOException("SMB read timed out", e)
                 break
             } catch (e: ExecutionException) {
                 if (i + 1 < parallel) reusable = false
-                cancelFrom(futures, i + 1)
                 val cause = e.cause ?: e
                 if (i == 0) throw (cause as? IOException ?: IOException(cause))
                 break
             } catch (e: InterruptedException) {
+                // The loader interrupts the read thread on every seek. Treat it as cancellation:
+                // returning a partial/empty read here would look like EOF and corrupt the cache's
+                // recorded file length.
                 reusable = false
-                cancelFrom(futures, i)
                 Thread.currentThread().interrupt()
-                break
+                throw InterruptedIOException("SMB read interrupted")
             }
             if (got <= 0) {
-                if (i + 1 < parallel) reusable = false
-                cancelFrom(futures, i + 1)
+                if (i == 0) throw IOException("SMB read returned no data at $start")
+                reusable = false
                 break
             }
-            System.arraycopy(buffers[i], 0, cache, i * chunk, got)
+            System.arraycopy(buffers[i], 0, dest, i * chunk, got)
             valid += got
             if (got < chunk) {
                 if (i + 1 < parallel) reusable = false
-                cancelFrom(futures, i + 1)
                 break
             }
         }
         if (reusable) reusableBuffers = buffers
         SmbStats.bytesRead.addAndGet(valid.toLong())
         return valid
-    }
-
-    /**
-     * Marks the remaining reads as abandoned without interrupting their threads: interrupting a
-     * blocking smbj socket read can corrupt the shared connection (Broken pipe) for every other
-     * operation on that share. The buffers are not reused afterwards, so the still-running reads
-     * can't scribble on the next refill.
-     */
-    private fun cancelFrom(futures: List<Future<Int>>, from: Int) {
-        for (i in from until futures.size) futures[i].cancel(false)
     }
 
     /** Reads up to [len] bytes at [fileOffset] into [buffer], looping over short reads. */
@@ -187,7 +274,10 @@ class SmbDataSource(
     override fun getUri(): Uri? = uri
 
     override fun close() {
-        file?.let { runCatching { it.close() } }
+        file?.let { f ->
+            // If parallel reads are still running, the last one closes the handle instead.
+            if (f.requestClose()) runCatching { f.handle.close() }
+        }
         file = null
         if (uri != null) {
             uri = null
@@ -208,6 +298,12 @@ class SmbDataSource(
         private const val MAX_PARALLEL_READS = 8
         private const val BACKGROUND_READS = 4
         private const val READ_CHUNK_TIMEOUT_MS = 10_000L
+
+        /** Retained read-ahead blocks per media item, i.e. readAheadBytes times this many bytes. */
+        private const val MAX_CACHED_WINDOWS = 4
+
+        /** Evicted blocks kept for reuse by the next fetch, so seeks don't allocate every time. */
+        private const val MAX_SPARE_WINDOWS = 2
 
         /** Playback and photo viewing; shared across files so playback spawns no threads per file. */
         val PLAYBACK_POOL: ExecutorService = Executors.newFixedThreadPool(MAX_PARALLEL_READS) { r ->

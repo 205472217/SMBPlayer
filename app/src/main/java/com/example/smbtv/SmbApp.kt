@@ -22,5 +22,7 @@ class SmbApp : Application() {
             getSystemService(ConnectivityManager::class.java)
                 .registerDefaultNetworkCallback(networkCallback)
         }
+        // Scan the cache index off the main thread so the first playback doesn't pay for it.
+        Thread({ runCatching { SmbCache.get(this) } }, "smb-cache").apply { isDaemon = true }.start()
     }
 }

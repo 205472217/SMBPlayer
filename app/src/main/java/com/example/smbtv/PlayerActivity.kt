@@ -25,8 +25,9 @@ import android.widget.Toast
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
-import androidx.media3.datasource.DataSpec
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -185,7 +186,22 @@ class PlayerActivity : Activity() {
                     .setTargetBufferBytes(bufferProfile.targetBufferBytes)
                     .build()
             )
-            .setMediaSourceFactory(DefaultMediaSourceFactory(SmbDataSource.Factory({ sources[it] }, bufferProfile)))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    CacheDataSource.Factory()
+                        .setCache(SmbCache.get(this))
+                        .setUpstreamDataSourceFactory(SmbDataSource.Factory({ sources[it] }, bufferProfile))
+                        // Include the server/share so editing a source can't serve its old files.
+                        .setCacheKeyFactory { spec ->
+                            val src = sources[spec.uri.authority.orEmpty()]
+                            val path = spec.uri.pathSegments.joinToString("/")
+                            if (src == null) spec.uri.toString()
+                            else "${src.host}:${src.port}/${src.share}/$path"
+                        }
+                        // A full disk or a failed cache write must not stop playback.
+                        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                )
+            )
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
