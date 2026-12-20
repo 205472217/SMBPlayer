@@ -1,5 +1,12 @@
-# Build output
-build/
+# Agent
+/.claude
+/.codegraph
+/.workbuddy
+
+# 构建打包
+/build
+/package
+/app/build
 .gradle/
 .kotlin/
 captures/
