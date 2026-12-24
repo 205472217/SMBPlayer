@@ -16,6 +16,7 @@ import com.hierynomus.smbj.share.File as SmbFile
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 val VIDEO_EXTENSIONS = setOf(
     "mkv", "mp4", "m4v", "mov", "avi", "ts", "m2ts", "mpg", "mpeg", "wmv", "webm", "flv", "3gp"
@@ -64,7 +65,11 @@ object Smb {
     private val client = SMBClient(
         SmbConfig.builder()
             .withTimeout(10, TimeUnit.SECONDS)
-            .withSoTimeout(15, TimeUnit.SECONDS)
+            // No socket read timeout on purpose: smbj's packet reader treats a socket timeout as a
+            // fatal transport error and tears the connection down. A quiet connection (e.g. while
+            // the player drains its buffer after reaching the end of a file) would be killed right
+            // before the next file is opened. The request timeouts above still fail an operation
+            // against an unresponsive peer when one is actually attempted.
             .withSecurityProvider(FastSecurityProvider())
             .build()
     )
@@ -73,7 +78,10 @@ object Smb {
         val connection: Connection,
         val share: DiskShare,
         val target: String,
-    )
+    ) {
+        /** smbj marks the share closed as soon as the connection drops, before isConnected flips. */
+        val alive: Boolean get() = connection.isConnected && share.isConnected
+    }
 
     /** The live session per source id, reused until [closeAll]. */
     private val sessions = ConcurrentHashMap<String, Session>()
@@ -81,42 +89,74 @@ object Smb {
     /** One lock per source, so two callers don't both connect the first time. */
     private val locks = ConcurrentHashMap<String, Any>()
 
+    /** Bumped by [closeAll], so a failed operation doesn't reconnect after its screen was left. */
+    private val generation = AtomicLong()
+
     private fun lockFor(id: String): Any = locks.computeIfAbsent(id) { Any() }
 
     private fun session(src: SmbSource): Session {
         val target = src.targetKey()
-        sessions[src.id]?.let { if (it.target == target && it.connection.isConnected) return it }
+        sessions[src.id]?.let { if (it.target == target && it.alive) return it }
 
         return synchronized(lockFor(src.id)) {
-            sessions[src.id]?.let { if (it.target == target && it.connection.isConnected) return@synchronized it }
+            sessions[src.id]?.let { if (it.target == target && it.alive) return@synchronized it }
 
             val old = sessions.remove(src.id)
             val conn = client.connect(src.host, src.port)
-            try {
+            val fresh = try {
                 val auth = if (src.user.isEmpty()) {
                     AuthenticationContext.anonymous()
                 } else {
                     AuthenticationContext(src.user, src.password.toCharArray(), src.domain)
                 }
                 val share = conn.authenticate(auth).connectShare(src.share) as DiskShare
-                val fresh = Session(conn, share, target)
-                sessions[src.id] = fresh
-                old?.let { runCatching { it.connection.close() } }
-                fresh
+                Session(conn, share, target).also { sessions[src.id] = it }
             } catch (e: Exception) {
                 // Never leave a half-open socket behind: leaked sessions make the server time out
                 // every later attempt.
                 runCatching { conn.close() }
                 throw e
             }
+            old?.let(::closeQuietlyAsync)
+            fresh
         }
     }
 
-    /** Closes every session, aborting any SMB read or listing that is still running. */
+    /**
+     * Closing a dead connection may block while smbj sends its logoff, so it is done off the
+     * caller's thread and never under the per-source lock.
+     */
+    private fun closeQuietlyAsync(session: Session) {
+        Thread({ runCatching { session.connection.close() } }, "smb-close").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /** Drops [stale] when it is still the cached session for [src], leaving a newer one alone. */
+    private fun invalidate(src: SmbSource, stale: Session) {
+        if (sessions.remove(src.id, stale)) closeQuietlyAsync(stale)
+    }
+
+    /**
+     * Drops the current session for [src] so the next call connects afresh. Used when a read fails
+     * on what still looks like a live connection (a silently dead socket only fails on timeout;
+     * smbj has not noticed yet) so reopening does not pay that timeout twice.
+     */
+    internal fun reset(src: SmbSource) {
+        sessions.remove(src.id)?.let(::closeQuietlyAsync)
+    }
+
+    /**
+     * Closes every session, aborting any SMB read or listing that is still running. The sockets
+     * are closed off the caller's thread: smbj's close may block on a logoff to a dead server, and
+     * this is called from UI and network callbacks.
+     */
     fun closeAll() {
+        generation.incrementAndGet()
         val open = sessions.values.toList()
         sessions.clear()
-        open.forEach { runCatching { it.connection.close() } }
+        open.forEach(::closeQuietlyAsync)
     }
 
     /** A file opened on the shared session; closing it only releases the file, not the session. */
@@ -136,7 +176,50 @@ object Smb {
         }
     }
 
-    private fun <T> withShare(src: SmbSource, block: (DiskShare) -> T): T = block(session(src).share)
+    /**
+     * Runs [block] on the source's session. A transport-level failure (dropped connection, expired
+     * session, share closed underneath) drops that session and retries once on a fresh connection,
+     * so a keep-alive/idle disconnection never turns into a playback error. Genuine SMB answers
+     * (file not found, access denied, …) are passed straight through.
+     */
+    private fun <T> withShare(src: SmbSource, block: (DiskShare) -> T): T {
+        val gen = generation.get()
+        val first = session(src)
+        return try {
+            block(first.share)
+        } catch (e: Exception) {
+            // No retry once closeAll() has run: that caller left the screen and wanted the
+            // connection gone, not replaced by a fresh one.
+            if (gen != generation.get() || !isSessionLost(e)) throw e
+            invalidate(src, first)
+            block(session(src).share)
+        }
+    }
+
+    /** SMB statuses that mean the session or connection is gone and a fresh one may succeed. */
+    private val SESSION_LOST_STATUSES = setOf(
+        NtStatus.STATUS_USER_SESSION_DELETED,
+        NtStatus.STATUS_NETWORK_SESSION_EXPIRED,
+        NtStatus.STATUS_CONNECTION_DISCONNECTED,
+        NtStatus.STATUS_CONNECTION_RESET,
+        NtStatus.STATUS_NETWORK_NAME_DELETED,
+        NtStatus.STATUS_FILE_CLOSED,
+    )
+
+    /**
+     * True when [error] is a transport/session failure rather than the server's verdict on the
+     * operation itself. smbj wraps transport errors and "share already closed" in runtime
+     * exceptions; a real SMB error answer is an [SMBApiException] with its own status.
+     */
+    internal fun isSessionLost(error: Throwable): Boolean {
+        var cause: Throwable? = error
+        while (cause != null) {
+            val api = cause as? SMBApiException
+            if (api != null) return api.status in SESSION_LOST_STATUSES
+            cause = cause.cause
+        }
+        return true
+    }
 
     fun list(src: SmbSource, dir: String): List<SmbEntry> = withShare(src) { share ->
         share.list(dir.toSmbPath())
@@ -154,16 +237,17 @@ object Smb {
             .toList()
     }
 
-    fun openFile(src: SmbSource, path: String): Handle {
-        val file = session(src).share.openFile(
-            path.toSmbPath(),
-            setOf(AccessMask.GENERIC_READ),
-            null,
-            SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OPEN,
-            null,
+    fun openFile(src: SmbSource, path: String): Handle = withShare(src) { share ->
+        Handle(
+            share.openFile(
+                path.toSmbPath(),
+                setOf(AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                null,
+            )
         )
-        return Handle(file)
     }
 
     /** Size and last-write time of an optional file, or null when it can't be opened. */

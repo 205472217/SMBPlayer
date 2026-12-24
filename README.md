@@ -9,6 +9,9 @@ Built for low-power TV boxes, e.g. Amlogic S905Y4 with 2 GB RAM.
 - Favorites: hold OK on a folder to pin it to the start screen
 - Manage shares and favorites (hold OK or press Menu): rename, edit connection, reorder, remove
 - Streams directly over SMB with full seeking, no download or transcoding
+- Keeps recently read blocks of the playing video in memory (bounded LRU), so seeking back into
+  what was already watched is instant; nothing is written to disk and the buffer is dropped when
+  the player is left
 - Hardware decoding via Media3/ExoPlayer (H.264, HEVC incl. 4K60/10-bit, VP9, AV1 where the device supports it)
 - Photos (JPEG, PNG, WebP, HEIC, GIF, BMP) and camera RAW (DNG, CR2, NEF, ARW, RAF, ORF, RW2, …, shown
   via the embedded full-size preview), decoded at screen size and rotated per EXIF
@@ -43,6 +46,9 @@ credentials (leave the username empty for guest access).
   BouncyCastle's pure-Java AES capped a Cortex-A55 box at about 2 MB/s. `FastSecurityProvider`
   routes signing through the platform's hardware-accelerated AES (Conscrypt/BoringSSL) instead.
 - `SmbDataSource` fetches a 2 MB read-ahead window as 8 parallel requests to hide network latency.
+- The SMB session is never dropped just for being quiet (the player often buffers to the end of a
+  file and plays it out), and if the server or network does drop it, the session is reopened
+  transparently instead of failing playback.
 - Measured on an S905Y4 box over 5 GHz Wi-Fi: about 14 MB/s (110 Mbit/s), enough for high-bitrate
   4K files. Use Ethernet for UHD remuxes.
 - Use the release build for watching. Debug builds run much of the code in ART's interpreter

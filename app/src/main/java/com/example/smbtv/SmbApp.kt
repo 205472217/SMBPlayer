@@ -3,6 +3,7 @@ package com.example.smbtv
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
+import java.io.File
 
 /**
  * Closes every SMB connection whenever the default network comes or goes, so a Wi-Fi switch or a
@@ -22,7 +23,11 @@ class SmbApp : Application() {
             getSystemService(ConnectivityManager::class.java)
                 .registerDefaultNetworkCallback(networkCallback)
         }
-        // Scan the cache index off the main thread so the first playback doesn't pay for it.
-        Thread({ runCatching { SmbCache.get(this) } }, "smb-cache").apply { isDaemon = true }.start()
+        // Playback keeps its blocks in memory now; drop the disk caches earlier versions wrote.
+        Thread({
+            for (name in listOf("smb-media", "smb-media-v2")) {
+                runCatching { File(cacheDir, name).deleteRecursively() }
+            }
+        }, "smb-cache-cleanup").apply { isDaemon = true }.start()
     }
 }

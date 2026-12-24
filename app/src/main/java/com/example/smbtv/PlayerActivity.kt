@@ -27,7 +27,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -70,6 +69,9 @@ class PlayerActivity : Activity() {
 
     /** Settings snapshot for this playback session. */
     private var bufferProfile = BufferProfile.STANDARD
+
+    /** Blocks of the playing video kept in memory for the whole session; cleared when leaving. */
+    private lateinit var playbackCache: PlaybackCache
     private var autoPlayNext = true
     private var seekStepMs = 10_000L
     private var playbackSpeed = 1f
@@ -153,6 +155,7 @@ class PlayerActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store = Store(this)
         bufferProfile = store.bufferProfile()
+        playbackCache = PlaybackCache.forProfile(bufferProfile)
         autoPlayNext = store.autoPlayNext()
         seekStepMs = store.seekStepMs()
         sessionResume = store.resumeMode() != ResumeMode.RESTART
@@ -188,18 +191,11 @@ class PlayerActivity : Activity() {
             )
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
-                    CacheDataSource.Factory()
-                        .setCache(SmbCache.get(this))
-                        .setUpstreamDataSourceFactory(SmbDataSource.Factory({ sources[it] }, bufferProfile))
-                        // Include the server/share so editing a source can't serve its old files.
-                        .setCacheKeyFactory { spec ->
-                            val src = sources[spec.uri.authority.orEmpty()]
-                            val path = spec.uri.pathSegments.joinToString("/")
-                            if (src == null) spec.uri.toString()
-                            else "${src.host}:${src.port}/${src.share}/$path"
-                        }
-                        // A full disk or a failed cache write must not stop playback.
-                        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                    SmbDataSource.Factory(
+                        lookup = { sources[it] },
+                        profile = bufferProfile,
+                        cache = playbackCache,
+                    )
                 )
             )
             .setSeekBackIncrementMs(10_000)
@@ -297,6 +293,8 @@ class PlayerActivity : Activity() {
         if (isPhoto) {
             player.stop()
             player.clearMediaItems()
+            // A photo needs the memory more than blocks of the video that was just left.
+            playbackCache.clear()
             stats.hide()
             playerView.hideController()
             playerView.useController = false
@@ -741,6 +739,7 @@ class PlayerActivity : Activity() {
             if (isFinishing) {
                 player.stop()
                 Smb.closeAll()
+                playbackCache.clear()
             } else {
                 player.pause()
             }
@@ -760,6 +759,7 @@ class PlayerActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
+        if (::playbackCache.isInitialized) playbackCache.clear()
         if (::player.isInitialized) player.release()
         super.onDestroy()
     }
